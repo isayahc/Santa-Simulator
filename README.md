@@ -17,7 +17,9 @@ Open the URL printed by Vite (normally `http://127.0.0.1:5173`).
 
 ### Idle mode (default)
 
-No mission-action clicks are needed. The elves automatically receive, assemble and wrap; the first sleigh leaves as soon as it has six ready gifts, and workshops keep working during flight. Santa automatically loads, flies, delivers the matching orders, and reloads until all ten gifts arrive. The dashboard shows prepared, in-production, ready-to-load and delivered counts. Select **1×**, **2×** or **4×** to shorten the wait between canonical game commands; movement remains at the same natural speed. **Pause** lets the current motion finish naturally, then stops new automatic actions without discarding progress; speed and pause preferences survive a reload. Automation runs only in a visible tab, and does not simulate offline time. WASD, arrow keys and the walk pad work while the elves carry gifts or move between workstations. Manually moving Santa holds automatic travel (but not production); select **Resume deliveries** to release Santa back to automation. Talking to elves or inspecting labels holds delivery commands while workshop production continues.
+The workshop and Santa have independent schedules. Elves receive materials, assemble toys and wrap gifts even while Santa walks, talks, boards, flies or delivers. When six gifts or the last partial batch are ready, the crew loads the sleigh wherever Santa is standing. The sleigh must be parked at the hub and stays there until loading finishes. If it is away, wrapped orders wait at dispatch.
+
+Use **WASD**, the arrow keys or the walk pad to explore. Walking gives you control of Santa while production and crew loading continue. Choose **Resume deliveries** when you want Santa to fly automatically again. An open conversation or gift label also holds automatic travel. **Pause** stops new tasks for both schedules and lets active movements finish. The **1×**, **2×** and **4×** buttons shorten waits between jobs while preserving natural walking speed. Speed and pause preferences survive reload. Automation runs only in a visible tab.
 
 Use **Guided** for the previous eight-click experience, or **Detailed** for individual logistics controls. All three modes share the same saved mission.
 
@@ -38,7 +40,7 @@ Switch to **Detailed** in the header (or open `/?mode=detailed`) to use the full
 5. Inspect the material ledger, inbound shipments and individual addresses. Ready gifts can be loaded into the six-present sleigh when Santa is near it at the hub.
 6. Choose a destination and fly. Deliver matching gifts near the porch, then return to the hub to load the remaining orders.
 
-All recipient names and addresses are fictional. The six finite supplier lots contain exactly the materials required for ten orders. Wooden toys consume two wood and one paint; teddy bears consume two cloth and one stuffing; wrapping consumes one paper and one ribbon per gift. Inputs are reserved at job start and outputs only become available on completion. Elves continue working during flights and deliveries; walking and priority changes do not consume mission time.
+All recipient names and addresses are fictional. The six finite supplier lots contain exactly the materials required for ten orders. Wooden toys consume two wood and one paint; teddy bears consume two cloth and one stuffing; wrapping consumes one paper and one ribbon per gift. Inputs are reserved at job start and outputs only become available on completion. Only workshop shifts advance elf jobs. In Detailed mode, enable **Run workshop** for automatic production during flights and deliveries. Each shift, flight, load and delivery spends its own cost from the common mission budget, including when their animations overlap. Walking and priority changes are free.
 
 The mission is saved in local storage after each accepted action. The supply-chain scenario uses a new save key rather than silently interpreting the original MVP save. Use **New mission** to restart. **Export OI scene** downloads a portable observation of the current world for use in OI/FormaRust.
 
@@ -48,7 +50,7 @@ The mission is saved in local storage after each accepted action. The supply-cha
 | --- | --- |
 | `src/scenario.ts` | Fixed scenario, stable entities, declarative station positions and gift orders |
 | `src/game.ts` | Single authoritative mission reducer: unique gift status, shipment receipts, elf jobs and priorities, Santa position, time, revision |
-| `src/idle.ts` | Pure autonomous command selection and display pacing; no autonomous inventory or separate simulation |
+| `src/idle.ts` | Independent workshop and delivery decisions, validated against the same saved state |
 | `src/navigation.ts` | Shared obstacle checks, shortest visible routes and distance-based sampling |
 | `src/presentation.ts` | Independent player/workshop presentation composition keyed by canonical instances |
 | `src/motion.ts` | View-only distance-based walk, transition and flight interpolation |
@@ -95,7 +97,7 @@ SANTA_FORMA_MODE=1 npm run test:browser
 
 Linux CI uses the npm-pinned Chromium headless shell instead of a separate browser CDN/apt download. To use it locally on Linux, set `SANTA_BUNDLED_CHROMIUM=1` for the browser test.
 
-The browser smoke test verifies real-time keyboard and button walking during an active elf carry, then completes a fully autonomous idle mission, checks pause/resume, speed and saved preferences, then completes the eight-click guided demo, switches modes, recovers after optional walking, verifies save/reload and mobile layout, then switches all four cameras in detailed mode, looks around in first person, approaches an elf and assigns a priority, reads a nearby gift label, walks Santa, inspects the addressed order manifest, plays the complete mission, checks reload persistence, exports the portable scene, and checks mobile overflow. It saves screenshots to `test-results/`.
+The browser smoke test checks simultaneous real-time player walking and elf movement, crew loading with Santa away from the sleigh, and warehouse dispatch during a flight. It completes an autonomous idle mission, checks pause/resume, speed and saved preferences, then completes the eight-click guided demo, switches modes, recovers after optional walking, verifies save/reload and mobile layout, then switches all four cameras in detailed mode, looks around in first person, approaches an elf and assigns a priority, reads a nearby gift label, walks Santa, inspects the addressed order manifest, plays the complete mission, checks reload persistence, exports the portable scene, and checks mobile overflow. It saves screenshots to `test-results/`.
 
 ## Scope and next milestones
 

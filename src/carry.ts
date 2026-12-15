@@ -21,7 +21,8 @@ const position=(f:ViewportFrame,id:string)=>f.instances.find(i=>i.id===id)!.pose
 /** Plan presentation-only carries from the exact accepted before/after gift states.
  * No new gift IDs, stock mutations, jobs, or simulation clocks are introduced. */
 export function planCarry(world:World,before:GameState,after:GameState,action:Action):CarryPlan|undefined{
-  if(before.location!==WORKSHOP.id||after.location!==WORKSHOP.id||!['shift','load'].includes(action.type))return;
+  if(action.type!=='shift'&&action.type!=='load')return;
+  if(action.type==='load'&&(before.location!==WORKSHOP.id||after.location!==WORKSHOP.id))return;
   const loading=action.type==='load';
   const selected=ORDERS.filter(o=>loading?before.gifts[o.id]==='warehouse'&&after.gifts[o.id]==='sleigh':
     before.gifts[o.id]!=='warehouse'&&after.gifts[o.id]==='warehouse');

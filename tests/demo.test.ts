@@ -29,10 +29,13 @@ test('first-time guided demo wins in eight user actions without minting inventor
 test('demo can resume after walking away or after a manual partial delivery',()=>{
   let s=execute(initialState()); // prepared
   for(let i=0;i<4;i++)s=applyAction(s,{type:'walk',direction:'south'}).state;
-  const next=nextDemoTask(s);assert.equal(next.kind,'load');assert.equal(next.actions[0].type,'demo-board');
+  const next=nextDemoTask(s);assert.equal(next.kind,'load');assert.deepEqual(next.actions,[{type:'load',by:'elves'}]);
   const shortcut=applyAction(s,{type:'demo-board'}).state;
   assert.deepEqual(shortcut.player,dismount(WORKSHOP));assert.deepEqual(shortcut.gifts,s.gifts);assert.equal(shortcut.minutes,s.minutes);
+  const away=s.player;
   s=execute(s);assert.equal(count(s,'sleigh'),CAPACITY);
+  assert.deepEqual(s.player,away);assert.equal(nextDemoTask(s).actions[0].type,'demo-board');
+  s=applyAction(s,{type:'demo-board'}).state;
   s=applyAction(s,{type:'fly',destination:'frost'}).state;
   s=applyAction(s,{type:'deliver'}).state;
   assert.equal(count(s,'delivered'),2);

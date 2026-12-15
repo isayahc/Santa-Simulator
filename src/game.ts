@@ -11,7 +11,7 @@ export type GameState={
   priorities:Record<ElfRole,string>;
 };
 export type Direction='north'|'south'|'west'|'east';
-export type Action={type:'shift'}|{type:'load'}|{type:'fly';destination:string}|{type:'deliver'}|{type:'walk';direction:Direction;viewHeading?:number}|{type:'priority';role:ElfRole;priority:string;via?:'nearby'}|{type:'demo-board'};
+export type Action={type:'shift'}|{type:'load';by?:'elves'}|{type:'fly';destination:string}|{type:'deliver'}|{type:'walk';direction:Direction;viewHeading?:number}|{type:'priority';role:ElfRole;priority:string;via?:'nearby'}|{type:'demo-board'};
 export type Outcome={state:GameState;message:string;events:string[]};
 const statuses:GiftStatus[]=['unmade','making','made','packing','warehouse','sleigh','delivered'];
 export const priorityOptions=(role:ElfRole):{id:string;label:string}[]=>role==='receiver'
@@ -68,7 +68,8 @@ function chooseOrder(s:GameState,role:'maker'|'packer'){
   const ready=ORDERS.filter(o=>s.gifts[o.id]===(role==='maker'?'unmade':'made')&&enough(s,role==='maker'?RECIPES[o.product]:PACK_RECIPE));
   const priority=s.priorities[role];return ready.find(o=>o.product===priority||o.houseId===priority)??ready[0];
 }
-function tick(s:GameState,events:string[]):void{
+/** Only workshop shifts advance jobs. Travel and loading spend their own mission budget. */
+function workshopMinute(s:GameState,events:string[]):void{
   s.minutes--;
   // A job's inputs are allocated on start; output becomes available only on completion.
   for(const elf of ELVES){
@@ -179,7 +180,7 @@ export function applyAction(before:GameState,action:Action):Outcome{
       message='Demo shortcut: returned to the parked sleigh.';break;
     }
     case 'load':{
-      if(!atBase||!nearSleigh(s))throw new Error('Return to the parked sleigh at the hub to load.');
+      if(!atBase||(action.by!=='elves'&&!nearSleigh(s)))throw new Error('Return to the parked sleigh at the hub to load.');
       const batch=ORDERS.filter(o=>s.gifts[o.id]==='warehouse').slice(0,CAPACITY-count(s,'sleigh'));
       if(!batch.length)throw new Error('No wrapped presents available or no cargo space.');
       batch.forEach(o=>s.gifts[o.id]='sleigh');cost=2;message=`Dispatched ${batch.length} addressed presents to the sleigh.`;break;
@@ -202,7 +203,9 @@ export function applyAction(before:GameState,action:Action):Outcome{
     default:throw new Error('Unknown action.');
   }
   if(cost>before.minutes)throw new Error('Not enough time before midnight.');
-  for(let i=0;i<cost;i++)tick(s,events);
+  if(action.type==='shift'){
+    for(let i=0;i<cost;i++)workshopMinute(s,events);
+  }else s.minutes-=cost;
   s.revision++;return {state:validateState(s),message,events};
 }
 export function available(s:GameState,a:Action):boolean{try{applyAction(s,a);return true;}catch{return false;}}

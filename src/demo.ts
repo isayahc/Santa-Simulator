@@ -42,7 +42,7 @@ export function nextDemoTask(before:GameState):DemoTask{
       return {kind:'prepare',title:'Ask the elves to prepare the gifts',detail:`The crew will receive materials, assemble and wrap the remaining ${amount} gift${amount===1?'':'s'} in a fast-forwarded shift.`,button:'Prepare gifts',actions};
     }
     const atHub=state.location===WORKSHOP.id;
-    travel(WORKSHOP.id);board();add({type:'load'});
+    travel(WORKSHOP.id);add({type:'load',by:'elves'});
     return {kind:'load',title:atHub?'Load the sleigh':'Return for the remaining gifts',detail:atHub?'The crew will transfer ready, addressed gifts into the sleigh.':'Santa takes a scripted return flight, then the crew reloads the sleigh.',button:atHub?'Load sleigh':'Return & reload',actions};
   }catch{
     return restart('The next shortcut cannot be completed within the remaining mission time. Start again or use detailed mode.');
