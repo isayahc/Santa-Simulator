@@ -15,7 +15,13 @@ npm run dev
 
 Open the URL printed by Vite (normally `http://127.0.0.1:5173`).
 
-### Guided demo (default)
+### Idle mode (default)
+
+No mission-action clicks are needed. The elves automatically receive, assemble and wrap; the first sleigh leaves as soon as it has six ready gifts, and workshops keep working during flight. Santa automatically loads, flies, delivers the matching orders, and reloads until all ten gifts arrive. The dashboard shows prepared, in-production, ready-to-load and delivered counts. Select **1×**, **2×** or **4×** to shorten the wait between canonical game commands (carry animation playback is capped at 2× so it remains visible). **Pause** stops automatic actions without discarding progress; speed and pause preferences survive a reload. Automation runs only in a visible tab, and does not simulate offline time. Talking to elves or inspecting labels temporarily suspends the scheduler; close the interaction to continue.
+
+Use **Guided** for the previous eight-click experience, or **Detailed** for individual logistics controls. All three modes share the same saved mission.
+
+### Guided demo
 
 The guided demo presents one recommended task at a time. A new mission can be completed in eight primary clicks: **Prepare gifts**, **Load sleigh**, three doorstep deliveries, **Return & reload**, and two more deliveries.
 
@@ -42,6 +48,7 @@ The mission is saved in local storage after each accepted action. The supply-cha
 | --- | --- |
 | `src/scenario.ts` | Fixed scenario, stable entities, declarative station positions and gift orders |
 | `src/game.ts` | Single authoritative mission reducer: unique gift status, shipment receipts, elf jobs and priorities, Santa position, time, revision |
+| `src/idle.ts` | Pure autonomous command selection and display pacing; no autonomous inventory or separate simulation |
 | `src/carry.ts` | Pure pickup/carry/placement presentation clip derived from committed gift transitions; stable OI instance and part poses |
 | `src/demo.ts` | Pure guided task planner that composes validated mission actions; no independent simulation or inventory |
 | `src/persistence.ts` | Validated local save; no scene transforms or duplicate counters |
@@ -85,7 +92,7 @@ SANTA_FORMA_MODE=1 npm run test:browser
 
 Linux CI uses the npm-pinned Chromium headless shell instead of a separate browser CDN/apt download. To use it locally on Linux, set `SANTA_BUNDLED_CHROMIUM=1` for the browser test.
 
-The browser smoke test completes the eight-click guided demo, switches modes, recovers after optional walking, verifies save/reload and mobile layout, then switches all three cameras in detailed mode, looks around in first person, approaches an elf and assigns a priority, reads a nearby gift label, walks Santa, inspects the addressed order manifest, plays the complete mission, checks reload persistence, exports the portable scene, and checks mobile overflow. It saves screenshots to `test-results/`.
+The browser smoke test completes a fully autonomous idle mission, checks pause/resume, speed and saved preferences, then completes the eight-click guided demo, switches modes, recovers after optional walking, verifies save/reload and mobile layout, then switches all three cameras in detailed mode, looks around in first person, approaches an elf and assigns a priority, reads a nearby gift label, walks Santa, inspects the addressed order manifest, plays the complete mission, checks reload persistence, exports the portable scene, and checks mobile overflow. It saves screenshots to `test-results/`.
 
 ## Scope and next milestones
 

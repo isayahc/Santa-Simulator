@@ -3,8 +3,9 @@ import { spawn } from 'node:child_process';
 import { mkdir } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 
-const proc=spawn(process.execPath,['node_modules/vite/bin/vite.js','preview','--host','127.0.0.1','--port','4181','--strictPort'],{stdio:'inherit'});
-const base='http://127.0.0.1:4181';
+const port=process.env.SANTA_TEST_PORT??'4181';
+const proc=spawn(process.execPath,['node_modules/vite/bin/vite.js','preview','--host','127.0.0.1','--port',port,'--strictPort'],{stdio:'inherit'});
+const base='http://127.0.0.1:'+port;
 let browser:Awaited<ReturnType<typeof chromium.launch>>|undefined;
 try{
   for(let i=0;i<60;i++){if(await fetch(base).then(r=>r.ok).catch(()=>false))break;await new Promise(r=>setTimeout(r,300));}
@@ -13,11 +14,39 @@ try{
   const bundled=process.env.SANTA_BUNDLED_CHROMIUM==='1'?(await import('@sparticuz/chromium')).default:undefined;
   const executablePath=process.env.CHROMIUM_EXECUTABLE_PATH || (bundled?await bundled.executablePath():undefined);
   browser=await chromium.launch({headless:true,executablePath,args:[...(bundled?.args??[]),'--no-sandbox','--enable-webgl','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
-  // Default guided mode: use a fresh browser context and play the whole mission with its single action.
+  // Default idle mode: no mission-action clicks, then check the guided and detailed playthroughs.
   const demo=await browser.newPage({viewport:{width:1360,height:1050}});
   const demoErrors:string[]=[];demo.on('pageerror',error=>demoErrors.push(error.message));
   const query=process.env.SANTA_FORMA_MODE==='1'?'?layout=forma':'';
   await demo.goto(base+'/'+query);await demo.locator('#viewport canvas').waitFor({state:'visible',timeout:30000});
+  await demo.locator('#idle-pause:enabled').waitFor();
+  assert.equal(await demo.locator('#app').getAttribute('data-play-mode'),'idle');
+  const revision=()=>demo.evaluate(()=>JSON.parse(localStorage.getItem('santa-simulator:christmas-eve-2')??'{"revision":0}').revision as number);
+  await demo.waitForFunction(()=>JSON.parse(localStorage.getItem('santa-simulator:christmas-eve-2')??'{"revision":0}').revision>0);
+  await demo.locator('#idle-pause').click();
+  const pausedRevision=await revision();await demo.waitForTimeout(2100);assert.equal(await revision(),pausedRevision);
+  await demo.locator('[data-idle-speed="4"]').click();
+  await demo.reload();await demo.locator('#idle-pause:enabled').waitFor();
+  assert.equal(await demo.locator('#idle-pause').innerText(),'Resume');
+  assert.equal(await demo.locator('[data-idle-speed="4"]').getAttribute('aria-pressed'),'true');
+  assert.equal(await revision(),pausedRevision);
+  await mkdir('test-results',{recursive:true});await demo.screenshot({path:'test-results/santa-idle-paused.png',fullPage:true});
+  await demo.locator('#idle-pause').click();
+  await demo.locator('#viewport[data-carrying="dispatch"]').waitFor({timeout:30000});
+  await demo.screenshot({path:'test-results/santa-idle-running.png',fullPage:true});
+  await demo.locator('#fullscreen-button').click();
+  await demo.locator('#game-scene.is-fullscreen').waitFor();
+  assert.equal(await demo.locator('#game-scene #idle-controls').isVisible(),true);
+  await demo.waitForFunction(()=>document.querySelector('#delivered')?.textContent?.trim()==='10 / 10',{},{timeout:90000});
+  assert.match(await demo.locator('#demo-title').innerText(),/Christmas is saved!/);
+  await demo.locator('#fullscreen-button').click();
+  await demo.waitForFunction(()=>!document.querySelector('#game-scene')!.classList.contains('is-fullscreen'));
+  await demo.setViewportSize({width:390,height:844});
+  assert.equal(await demo.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
+  await demo.screenshot({path:'test-results/santa-idle-mobile.png',fullPage:true});
+  await demo.evaluate(()=>localStorage.clear());await demo.setViewportSize({width:1360,height:1050});
+  await demo.goto(base+'/?mode=guided'+(query?'&layout=forma':''));
+  await demo.locator('#viewport canvas').waitFor();
   await demo.locator('#demo-next:enabled').waitFor();
   assert.equal(await demo.locator('.workshop.manual-only').isVisible(),false);
   await demo.locator('[data-play-mode="detailed"]').click();assert.equal(await demo.locator('.workshop.manual-only').isVisible(),true);
@@ -163,5 +192,5 @@ try{
   await page.screenshot({path:'test-results/santa-mobile.png',fullPage:true});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
   assert.deepEqual(errors,[]);
-  console.log('Browser smoke: eight-click guided demo, native and fallback fullscreen, detailed mode, WebGL viewport, three camera modes, drag look, proximity elf assignment and gift label, keyboard and button walking, addressed orders, full mission, reload, scene export, mobile layout passed.');
+  console.log('Browser smoke: autonomous idle mission, pause/resume, speed, persistent settings, eight-click guided demo, native and fallback fullscreen, detailed mode, WebGL viewport, three camera modes, drag look, proximity elf assignment and gift label, keyboard and button walking, addressed orders, full mission, reload, scene export, mobile layout passed.');
 }finally{await browser?.close();proc.kill();}
