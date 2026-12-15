@@ -19,7 +19,7 @@ Open the URL printed by Vite (normally `http://127.0.0.1:5173`).
 
 The guided demo presents one recommended task at a time. A new mission can be completed in eight primary clicks: **Prepare gifts**, **Load sleigh**, three doorstep deliveries, **Return & reload**, and two more deliveries.
 
-Workshop waiting is compressed; boarding, flight, cargo loading and doorstep handoff use clearly labeled scripted shortcuts rather than physical handling. The same mission reducer still checks finite material stocks, recipes, elapsed time, sleigh capacity and matching fictional addresses. The gifts and deliveries are not invented by the shortcut. You can walk around, change camera, speak to elves and inspect labels between tasks; the guide resumes from your actual saved progress.
+Workshop waiting is compressed; boarding, flight, cargo loading and doorstep handoff use clearly labeled scripted shortcuts rather than physical handling. The same mission reducer still checks finite material stocks, recipes, elapsed time, sleigh capacity and matching fictional addresses. The gifts and deliveries are not invented by the shortcut. You can walk around, change camera, speak to elves and inspect labels between tasks; the guide resumes from your actual saved progress. Click **Fullscreen** beside the camera controls (or press **M**) to expand the game view while keeping the next guided objective, camera and interaction controls available. Click **Exit fullscreen**, press **M**, or use browser **Esc** to return to the dashboard. Browsers that disallow native fullscreen use an in-page immersive view instead. In detailed mode, exit fullscreen to access the logistics dashboard.
 
 ### Detailed mode
 

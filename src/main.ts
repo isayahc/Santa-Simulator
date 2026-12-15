@@ -38,8 +38,8 @@ root.innerHTML=`
       <div class="actions"><button class="primary" data-command="shift">Advance shift <span>5 min</span></button><button class="secondary" data-command="auto" aria-pressed="false">Run workshop</button><button class="secondary" data-command="load">Load sleigh <span>2 min</span></button><button class="secondary" data-command="deliver">Deliver gifts <span>3 min</span></button></div>
     </section>
   <div class="layout">
-    <section class="scene card">
-      <div class="card-head"><div><h2>Snowbell Village</h2><p id="current-location">Santa is at the North Pole Supply Hub</p></div><div class="view-controls" role="group" aria-label="Camera mode"><button data-camera="first" class="quiet" aria-pressed="false">Santa POV</button><button data-camera="third" class="quiet" aria-pressed="true">Third person</button><button data-camera="overview" class="quiet" aria-pressed="false">Management</button></div></div>
+    <section class="scene card" id="game-scene">
+      <div class="card-head"><div><h2>Snowbell Village</h2><p id="current-location">Santa is at the North Pole Supply Hub</p></div><div class="view-controls" role="group" aria-label="Camera mode"><button data-camera="first" class="quiet" aria-pressed="false">Santa POV</button><button data-camera="third" class="quiet" aria-pressed="true">Third person</button><button data-camera="overview" class="quiet" aria-pressed="false">Management</button><button id="fullscreen-button" class="quiet fullscreen-button" data-command="fullscreen" aria-pressed="false" title="Fullscreen (M)"><span aria-hidden="true" class="fullscreen-icon">⛶</span> <span id="fullscreen-text">Fullscreen</span></button></div></div>
       <div class="viewport-wrap" data-mode="third">
         <div id="viewport" aria-label="Interactive 3D Christmas village"></div><div id="look-surface" aria-label="Drag to look around Santa" role="presentation"></div>
         <div id="viewport-error" hidden></div>
@@ -222,6 +222,46 @@ function updateCamera():void {
 function scheduleCamera():void{
   if(cameraRAF)return;cameraRAF=requestAnimationFrame(()=>{cameraRAF=0;updateCamera();});
 }
+// Fullscreen is a presentation-only change. Reparent the existing guided objective (no duplicate controls or state).
+const scene=$('#game-scene'),guidedTask=$('#guided-task'),taskAnchor=document.createComment('guided objective');
+guidedTask.before(taskAnchor);
+let immersive=false,fullscreenPending=false;
+function setImmersive(enabled:boolean):void{
+  if(immersive===enabled)return;
+  immersive=enabled;
+  scene.classList.toggle('is-fullscreen',enabled);
+  document.body.classList.toggle('game-fullscreen',enabled);
+  if(enabled)scene.insertBefore(guidedTask,$('.scene-footer'));
+  else taskAnchor.after(guidedTask);
+  const button=$<HTMLButtonElement>('#fullscreen-button');
+  button.setAttribute('aria-pressed',String(enabled));
+  button.title=enabled?'Exit fullscreen (M or Esc)':'Fullscreen (M)';
+  $('#fullscreen-text').textContent=enabled?'Exit fullscreen':'Fullscreen';
+  scheduleCamera();
+}
+async function toggleFullscreen():Promise<void>{
+  if(fullscreenPending)return;
+  fullscreenPending=true;
+  try{
+    if(immersive){
+      if(document.fullscreenElement===scene)await document.exitFullscreen();
+      setImmersive(false);
+    }else{
+      // The browser can deny native fullscreen (for example in an embedded preview).
+      // Fall back to a fixed, viewport-sized game area in that case.
+      if(document.fullscreenEnabled&&typeof scene.requestFullscreen==='function'){
+        try{await scene.requestFullscreen();}catch{ /* CSS fallback */ }
+      }
+      setImmersive(true);
+    }
+  }catch(error){console.error('Fullscreen transition failed',error);}
+  finally{fullscreenPending=false;}
+}
+document.addEventListener('fullscreenchange',()=>{
+  if(document.fullscreenElement===scene)setImmersive(true);
+  else if(immersive)setImmersive(false);
+  scheduleCamera();
+});
 function switchCamera(mode:CameraMode):void{
   if(!view)return;
   if(cameraMode==='overview'&&mode!=='overview'){yaw=state.heading;pitch=0;}
@@ -301,6 +341,7 @@ root.addEventListener('click',event=>{
   const button=(event.target as HTMLElement).closest<HTMLButtonElement>('button');
   if(!button||button.disabled)return;
   if(button.dataset.camera){switchCamera(button.dataset.camera as CameraMode);return;}
+  if(button.dataset.command==='fullscreen'){void toggleFullscreen();return;}
   if(activeDemo)return;
   if(button.dataset.playMode){setPlayMode(button.dataset.playMode as 'demo'|'detailed');return;}
   if(button.dataset.walk){walk(button.dataset.walk as Direction);return;}
@@ -341,8 +382,10 @@ for(const type of ['pointerup','pointercancel','lostpointercapture'] as const)lo
 window.addEventListener('keydown',event=>{
   const key=event.key.toLowerCase();
   if(key==='escape'&&interaction){closeInteraction();return;}
+  if(key==='escape'&&immersive&&!document.fullscreenElement){void toggleFullscreen();return;}
   if(event.target instanceof HTMLElement&&['INPUT','SELECT','TEXTAREA'].includes(event.target.tagName))return;
   if(event.ctrlKey||event.metaKey||event.altKey)return;
+  if(key==='m'){event.preventDefault();if(!event.repeat)void toggleFullscreen();return;}
   if(activeDemo&&!['c','q','r'].includes(key)){if(['e','f','w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(key))event.preventDefault();return;}
   if(['e','f','c','q','r'].includes(key)){
     event.preventDefault();if(event.repeat)return;
