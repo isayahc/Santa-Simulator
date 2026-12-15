@@ -1,0 +1,43 @@
+name: Santa Simulator CI
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  browser-and-contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Fetch pinned FormaRust contract validator
+        uses: actions/checkout@v4
+        with:
+          repository: Mapped-Assembly/FormaRust
+          ref: 0afaac9fdaeaa5d9506420458e1425f3cecbd756
+          path: .contract/FormaRust
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build real upstream validator
+        working-directory: .contract/FormaRust
+        run: cargo build --locked -p forma-service
+      - name: Validate Santa scenes with FormaRust
+        run: npm run world:forma
+        env:
+          FORMA_SERVICE_BIN: ${{ github.workspace }}/.contract/FormaRust/target/debug/forma-service
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:browser
+      - name: Play from the validated FormaRust layout
+        run: npm run test:browser
+        env:
+          SANTA_FORMA_MODE: '1'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: santa-browser-evidence
+          path: test-results/
