@@ -1,3 +1,4 @@
+import { MISSION, MOVEMENT } from './scenario.ts';
 import type { ViewportFrame } from 'open-industries/renderer';
 import type { Action, GameState } from './game.ts';
 import type { Vec3 } from './scenario.ts';
@@ -6,8 +7,8 @@ import { frame } from './world.ts';
 import { findRoute, routeLength, routePoint } from './navigation.ts';
 
 /** Presentation speeds in metres/second. Never change the logistics clock. */
-export const WALK_SPEED=1.0;
-export const FLIGHT_SPEED=5;
+export const WALK_SPEED=MOVEMENT.walkSpeed;
+export const FLIGHT_SPEED=MOVEMENT.flightSpeed;
 export const smooth=(q:number)=>{const t=Math.max(0,Math.min(1,q));return t*t*(3-2*t);};
 export const mix=(a:Vec3,b:Vec3,q:number):Vec3=>a.map((v,i)=>v+(b[i]-v)*q) as Vec3;
 export const dist=(a:Vec3,b:Vec3)=>Math.hypot(...a.map((v,i)=>v-b[i]));
@@ -62,7 +63,7 @@ export function planMotion(world:World,before:GameState,after:GameState,action:A
     const depart=walkTime(dist(find(a,'santa-player').pose.position,seatFrom));
     const arrive=walkTime(dist(seatTo,find(b,'santa-player').pose.position));
     const travel=Math.max(2000,1500*dist(from,to)/FLIGHT_SPEED);
-    return {before:a,after:b,duration:depart+travel+arrive,kind:'fly',flight:{depart,travel,arrive,from,to,seatFrom,seatTo,cargoIds:Object.keys(before.gifts).filter(id=>before.gifts[id]==='sleigh'&&after.gifts[id]==='sleigh')}};
+    return {before:a,after:b,duration:depart+travel+arrive,kind:'fly',flight:{depart,travel,arrive,from,to,seatFrom,seatTo,cargoIds:Object.keys(before.gifts).filter(id=>before.gifts[id]===MISSION.cargo&&after.gifts[id]===MISSION.cargo)}};
   }
   const playerRoute=action.type==='demo-board'?findRoute(before.player,after.player,before.location):undefined;
   if(playerRoute)duration=Math.max(duration,walkTime(routeLength(playerRoute)));

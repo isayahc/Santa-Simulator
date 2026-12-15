@@ -1,6 +1,7 @@
+import {SCENARIO_VERSION} from './scenario.ts';
 import { initialState, validateState } from './game.ts';
 import type { GameState } from './game.ts';
-export const STORAGE_KEY = 'santa-simulator:christmas-eve-2';
+export const STORAGE_KEY = 'santa-simulator:'+SCENARIO_VERSION;
 export function restore(storage: Pick<Storage, 'getItem'>): GameState {
   const raw = storage.getItem(STORAGE_KEY);
   return raw === null ? initialState() : validateState(JSON.parse(raw));

@@ -1,6 +1,6 @@
+import { MISSION, READY, ELVES, ORDERS, PACKING, DISPATCH, FINAL_STEP, SLOTS, WORKSHOP } from './scenario.ts';
 import type { ViewportFrame } from 'open-industries/renderer';
 import type { Action, GameState } from './game.ts';
-import { ELVES, ORDERS, STATIONS, WORKSHOP } from './scenario.ts';
 import type { ElfRole, Vec3 } from './scenario.ts';
 import { frame } from './world.ts';
 import type { World } from './world.ts';
@@ -24,21 +24,21 @@ export function planCarry(world:World,before:GameState,after:GameState,action:Ac
   if(action.type!=='shift'&&action.type!=='load')return;
   if(action.type==='load'&&(before.location!==WORKSHOP.id||after.location!==WORKSHOP.id))return;
   const loading=action.type==='load';
-  const selected=ORDERS.filter(o=>loading?before.gifts[o.id]==='warehouse'&&after.gifts[o.id]==='sleigh':
-    before.gifts[o.id]!=='warehouse'&&after.gifts[o.id]==='warehouse');
+  const selected=ORDERS.filter(o=>loading?before.gifts[o.id]===READY&&after.gifts[o.id]===MISSION.cargo:
+    before.gifts[o.id]!==READY&&after.gifts[o.id]===READY);
   if(!selected.length)return;
   const start=frame(world,before),end=frame(world,after);
   const ends=new Map<ElfRole,number>();
   const moves=selected.map((o,i):Move=>{
-    const role=loading?ELVES[i%ELVES.length].role:'packer',lane=loading?i%ELVES.length:0;
+    const role=loading?ELVES[i%ELVES.length].role:ELVES.find(e=>e.process===FINAL_STEP.id)!.role,lane=loading?i%ELVES.length:0;
     const previous=ends.get(role);
-    const from=loading?position(start,o.id):[STATIONS.packing[0]+(i-(selected.length-1)/2)*.58,1.02,STATIONS.packing[2]+.12] as Vec3;
+    const from=loading?position(start,o.id):[PACKING[0]+(i-(selected.length-1)/2)*.58,SLOTS[FINAL_STEP.active].origin[1],PACKING[2]+.12] as Vec3;
     const to=position(end,o.id),homeFrom=position(previous===undefined?start:end,'elf-'+role),homeTo=position(end,'elf-'+role);
     const homeYaw=(previous===undefined?start:end).instances.find(i=>i.id==='elf-'+role)!.pose.rotation[1],endYaw=end.instances.find(i=>i.id==='elf-'+role)!.pose.rotation[1];
-    const pickNear=!loading||from[2]>=STATIONS.dispatch[2],dropNear=loading||to[2]>=STATIONS.dispatch[2];
+    const pickNear=!loading||from[2]>=DISPATCH[2],dropNear=loading||to[2]>=DISPATCH[2];
     const pickYaw=pickNear?180:0,dropYaw=dropNear?180:0;
-    const pick=ground(from[0],loading?STATIONS.dispatch[2]+(pickNear?1:-1):STATIONS.packing[2]+.95);
-    const drop=ground(to[0],loading?WORKSHOP.parking[2]+1.18+lane*.23:STATIONS.dispatch[2]+(dropNear?1:-1));
+    const pick=ground(from[0],loading?DISPATCH[2]+(pickNear?1:-1):PACKING[2]+.95);
+    const drop=ground(to[0],loading?WORKSHOP.parking[2]+1.18+lane*.23:DISPATCH[2]+(dropNear?1:-1));
     // Recompute each leg from the actual start/end positions and the current parked sleigh.
     const approach=findRoute(homeFrom,pick,WORKSHOP.id,ELF_CLEARANCE);
     const route=findRoute(pick,drop,WORKSHOP.id,ELF_CLEARANCE);
@@ -117,7 +117,7 @@ export function carryFrame(plan:CarryPlan,elapsedMs:number,hideSanta=false):View
   }
   // Unloaded stock stays in its original slot during the load, so it cannot overlap a departing box.
   if(plan.loading)for(const i of plan.before.instances){
-    if(i.id.startsWith('gift-')&&i.pose.visible&&!gifts.has(i.id)){
+    if(ORDERS.some(o=>o.id===i.id)&&i.pose.visible&&!gifts.has(i.id)){
       const after=plan.after.instances.find(a=>a.id===i.id);
       if(after?.pose.visible)gifts.set(i.id,i.pose.position);
     }

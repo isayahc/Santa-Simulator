@@ -1,27 +1,27 @@
+import { READY, SCHEDULE, MISSION, CAPACITY, getStop, ORDERS, WORKSHOP } from './scenario.ts';
 import { available, count, nearSleigh, phase } from './game.ts';
 import type { Action, GameState } from './game.ts';
 import { nextDemoTask } from './demo.ts';
-import { CAPACITY, getStop, ORDERS, WORKSHOP } from './scenario.ts';
 
 export type IdleSpeed=1|2|4;
 export type Lane='workshop'|'delivery';
 type Task={action:Action;title:string;detail:string;delayMs:number};
 export type IdleStep=Task|{action:null;title:string;detail:string;delayMs:0};
 export function preparedCount(state:GameState):number{
-  return count(state,'warehouse')+count(state,'sleigh')+count(state,'delivered');
+  return count(state,READY)+count(state,MISSION.cargo)+count(state,MISSION.goal);
 }
 
 /** Crew actions depend on the queue, available materials, and the physical sleigh at the hub. */
 export function workshopStep(state:GameState,sleighInTransit=false):Task|undefined{
   if(phase(state)!=='playing')return;
-  const space=CAPACITY-count(state,'sleigh'),stock=count(state,'warehouse');
+  const space=CAPACITY-count(state,MISSION.cargo),stock=count(state,READY);
   const pending=preparedCount(state)<ORDERS.length;
   if(!sleighInTransit&&state.location===WORKSHOP.id&&space>0&&stock>0&&(stock>=space||!pending)){
     const action={type:'load',by:'elves'} as const;
-    if(available(state,action))return {action,title:'Elves are loading the sleigh',detail:'The crew takes wrapped gifts to the parked sleigh.',delayMs:1800};
+    if(available(state,action))return {action,title:'Elves are loading the sleigh',detail:'The crew takes wrapped gifts to the parked sleigh.',delayMs:SCHEDULE.load};
   }
-  if(pending&&state.minutes>=5&&available(state,{type:'shift'})){
-    return {action:{type:'shift'},title:'Elves are making gifts',detail:'The crew receives materials, assembles toys and wraps orders.',delayMs:2800};
+  if(pending&&state.minutes>=MISSION.shift&&available(state,{type:'shift'})){
+    return {action:{type:'shift'},title:'Elves are making gifts',detail:'The crew receives materials, assembles toys and wraps orders.',delayMs:SCHEDULE.shift};
   }
 }
 
@@ -29,19 +29,19 @@ export function workshopStep(state:GameState,sleighInTransit=false):Task|undefin
 export function deliveryStep(state:GameState):Task|undefined{
   if(phase(state)!=='playing')return;
   let action:Action|undefined;
-  if(count(state,'sleigh'))action=nextDemoTask(state).actions[0];
+  if(count(state,MISSION.cargo))action=nextDemoTask(state).actions[0];
   else if(state.location!==WORKSHOP.id)action=nearSleigh(state)?{type:'fly',destination:WORKSHOP.id}:{type:'demo-board'};
   if(!action||!available(state,action))return;
   switch(action.type){
-    case 'fly':return {action,title:action.destination===WORKSHOP.id?'Returning to the supply hub':`Flying to ${getStop(action.destination).name}`,detail:'Santa flies to the next stop automatically.',delayMs:2200};
-    case 'deliver':return {action,title:`Delivering to ${getStop(state.location).name}`,detail:'Santa hands off the addressed gifts and selects the next destination.',delayMs:1800};
-    case 'demo-board':return {action,title:'Returning to the sleigh',detail:'Santa boards automatically for the next operation.',delayMs:1100};
+    case 'fly':return {action,title:action.destination===WORKSHOP.id?'Returning to the supply hub':`Flying to ${getStop(action.destination).name}`,detail:'Santa flies to the next stop automatically.',delayMs:SCHEDULE.fly};
+    case 'deliver':return {action,title:`Delivering to ${getStop(state.location).name}`,detail:'Santa hands off the addressed gifts and selects the next destination.',delayMs:SCHEDULE.deliver};
+    case 'demo-board':return {action,title:'Returning to the sleigh',detail:'Santa boards automatically for the next operation.',delayMs:SCHEDULE.board};
   }
 }
 
 /** Summary for the dashboard and sequential mission previews. Runtime scheduling uses both lanes. */
 export function nextIdleStep(state:GameState,exploring=false):IdleStep{
-  if(phase(state)==='won')return {action:null,title:'Christmas is saved!',detail:'All ten gifts reached their fictional recipients.',delayMs:0};
+  if(phase(state)==='won')return {action:null,title:'Christmas is saved!',detail:'All gifts reached their fictional recipients.',delayMs:0};
   const crew=workshopStep(state);
   const trip=deliveryStep(state);
   if(crew?.action.type==='load')return crew;
