@@ -5,9 +5,9 @@ import type { Asset, Part } from 'open-industries/assets';
 import { loadScene, serializeScene } from 'open-industries/scene';
 import type { Workspace, SceneItem } from 'open-industries/scene';
 import type { ViewportFrame } from 'open-industries/renderer';
-import { HOUSES, ORDERS, ROOM, SCENE_ID, WORKSHOP, MATERIALS, SHIPMENTS, ELVES, STATIONS, TREE_LOCATIONS, getStop } from './scenario.ts';
+import { HOUSES, ORDERS, ROOM, SCENE_ID, WORKSHOP, MATERIALS, SHIPMENTS, ELVES, STATIONS, TREE_LOCATIONS, getStop, distance } from './scenario.ts';
 import type { Vec3 } from './scenario.ts';
-import { initialState, inventory, materialLedger, shipmentStatus } from './game.ts';
+import { initialState, inventory, materialLedger, shipmentStatus, elfPosition } from './game.ts';
 import type { GameState } from './game.ts';
 
 const white = '#e9f4ff', gold = '#d9a744', wood = '#74503e', pine = '#285c4c';
@@ -183,6 +183,9 @@ function person(id:string,color:string,santa=false):Model{
   for(const x of [-.39,.39])m.sphere('Mitten',.14*k,[x*k,.59*k,.03*k],color);
   m.sphere('Face',.24*k,[0,1.12*k,0],'#eac19b');
   if(santa)m.sphere('Beard',.21*k,[0,1.03*k,.14*k],white);
+  for(const x of [-.08,.08])m.sphere('Eye',.028*k,[x*k,1.17*k,.218*k],'#293640');
+  m.sphere('Nose',.055*k,[0,1.115*k,.24*k],'#d99b7d');
+  if(!santa)m.box('Smile',[.11*k,.022*k,.02*k],[0,1.045*k,.224*k],'#754d43');
   m.cone('Pointed hat',.29*k,.48*k,[0,1.5*k,0],color);
   m.sphere('Pompom',.09*k,[0,1.77*k,0],white);
   return m;
@@ -247,7 +250,7 @@ export function project(world:World, state:GameState):Workspace {
     if(i.id==='santa-sleigh')return {...i,position:[...parking] as Vec3};
     if(i.id==='santa-player')return {...i,position:[...state.player] as Vec3,rotation:[0,state.heading,0] as Vec3};
     const elf=ELVES.find(e=>i.id===`elf-${e.role}`);
-    if(elf)return {...i,position:state.jobs[elf.role]?elf.work:elf.idle,rotation:[0,180,0] as Vec3};
+    if(elf)return {...i,position:elfPosition(state,elf.role),rotation:[0,state.jobs[elf.role]?180:0,0] as Vec3};
     const material=MATERIALS.find(m=>i.id.startsWith(`raw-${m.id}-`));
     if(material)return {...i,visible:Number(i.id.split('-').at(-1))<stock[material.id]};
     const shipment=SHIPMENTS.find(q=>i.id===`lot-${q.id}`||i.id===`dock-${q.id}`);
@@ -275,10 +278,17 @@ export function project(world:World, state:GameState):Workspace {
   });
   return {...world.workspace,items};
 }
-export function frame(world:World,state:GameState):ViewportFrame {
+/** First-person self-occlusion is a display-only override. Export remains unmodified. */
+export function frame(world:World,state:GameState,hideSanta=false):ViewportFrame {
   const w=project(world,state);
   return {sceneId:SCENE_ID,revision:String(state.revision),room:w.room,
-    instances:w.items.map(i=>({id:i.id,asset:i.asset,pose:{position:i.position,rotation:i.rotation,visible:i.visible,parts:{}}}))};
+    instances:w.items.map(i=>({id:i.id,asset:i.asset,pose:{position:i.position,rotation:i.rotation,visible:i.visible&&!(hideSanta&&i.id==='santa-player'),parts:{}}}))};
+}
+/** Find the closest visible gift using the actual read-only scene projection. */
+export function nearbyGift(world:World,state:GameState):typeof ORDERS[number]|undefined{
+  const candidates=project(world,state).items.filter(i=>i.visible&&i.id.startsWith('gift-')&&distance(state.player,i.position)<=2.1);
+  const gift=candidates.sort((a,b)=>distance(state.player,a.position)-distance(state.player,b.position))[0];
+  return gift?ORDERS.find(o=>o.id===gift.id):undefined;
 }
 /** A portable scene export is an observation of the current game revision, not a save or editable authority. */
 export function exportScene(world:World,state:GameState):string {

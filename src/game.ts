@@ -1,4 +1,5 @@
 import { CAPACITY, getStop, HOUSES, ORDERS, SCENARIO_VERSION, START_MINUTES, STOPS, WORKSHOP, MATERIALS, ELVES, SHIPMENTS, RECIPES, PACK_RECIPE, emptyMaterials, dismount, porch, distance, walkable, WALK_STEP } from './scenario.ts';
+import { directionFromAngles, normalizeHeading } from './camera.ts';
 import type { MaterialCounts, Material, ElfRole, Vec3 } from './scenario.ts';
 
 export type GiftStatus='unmade'|'making'|'made'|'packing'|'warehouse'|'sleigh'|'delivered';
@@ -9,14 +10,14 @@ export type GameState={
   priorities:Record<ElfRole,string>;
 };
 export type Direction='north'|'south'|'west'|'east';
-export type Action={type:'shift'}|{type:'load'}|{type:'fly';destination:string}|{type:'deliver'}|{type:'walk';direction:Direction}|{type:'priority';role:ElfRole;priority:string};
+export type Action={type:'shift'}|{type:'load'}|{type:'fly';destination:string}|{type:'deliver'}|{type:'walk';direction:Direction;viewHeading?:number}|{type:'priority';role:ElfRole;priority:string;via?:'nearby'};
 export type Outcome={state:GameState;message:string;events:string[]};
 const statuses:GiftStatus[]=['unmade','making','made','packing','warehouse','sleigh','delivered'];
 export const priorityOptions=(role:ElfRole):{id:string;label:string}[]=>role==='receiver'
   ?[{id:'first',label:'First arrival'},{id:'wood',label:'Timber & paint'},{id:'soft',label:'Fabric & stuffing'},{id:'pack',label:'Packing supplies'}]
   :[{id:'first',label:'First order'},{id:'toy',label:'Wooden toys'},{id:'teddy',label:'Teddy bears'},...HOUSES.map(h=>({id:h.id,label:h.name}))];
 export function initialState():GameState {
-  return {schema:2,scenario:SCENARIO_VERSION,revision:0,location:WORKSHOP.id,minutes:START_MINUTES,player:dismount(WORKSHOP),heading:90,
+  return {schema:2,scenario:SCENARIO_VERSION,revision:0,location:WORKSHOP.id,minutes:START_MINUTES,player:dismount(WORKSHOP),heading:270,
     gifts:Object.fromEntries(ORDERS.map(o=>[o.id,'unmade'])),received:[],jobs:{receiver:null,maker:null,packer:null},priorities:{receiver:'first',maker:'first',packer:'first'}};
 }
 export function count(s:GameState,status:GiftStatus):number{return ORDERS.filter(o=>s.gifts[o.id]===status).length;}
@@ -126,6 +127,18 @@ export function validateState(value:unknown):GameState{
 }
 export function nearSleigh(s:GameState):boolean{return distance(s.player,getStop(s.location).parking)<=3.4;}
 export function nearPorch(s:GameState):boolean{return s.location!==WORKSHOP.id&&distance(s.player,porch(getStop(s.location)))<=5.0;}
+export const ELF_TALK_RANGE=2.1;
+/** The idle/work pose is shared by the game interaction and OI projection. */
+export function elfPosition(s:GameState,role:ElfRole):Vec3{
+  const elf=ELVES.find(e=>e.role===role);if(!elf)throw new Error('Unknown elf.');
+  return s.jobs[role]?elf.work:elf.idle;
+}
+export function canTalkToElf(s:GameState,role:ElfRole):boolean{
+  return phase(s)==='playing'&&ELVES.some(e=>e.role===role)&&distance(s.player,elfPosition(s,role))<=ELF_TALK_RANGE;
+}
+export function nearbyElf(s:GameState):ElfRole|undefined{
+  return ELVES.filter(e=>canTalkToElf(s,e.role)).sort((a,b)=>distance(s.player,elfPosition(s,a.role))-distance(s.player,elfPosition(s,b.role)))[0]?.role;
+}
 export function applyAction(before:GameState,action:Action):Outcome{
   const s=validateState(before);
   if(phase(s)!=='playing'&&action.type!=='walk')throw new Error('This mission has ended.');
@@ -136,17 +149,26 @@ export function applyAction(before:GameState,action:Action):Outcome{
     case 'priority':{
       const option=priorityOptions(action.role).find(o=>o.id===action.priority);
       if(!option||!ELVES.some(e=>e.role===action.role))throw new Error('Unknown elf priority.');
+      if(action.via!==undefined&&(action.via!=='nearby'||!canTalkToElf(s,action.role)))throw new Error('Walk closer to the elf before assigning a priority.');
       s.priorities[action.role]=option.id;
       message=`${ELVES.find(e=>e.role===action.role)!.name} will prioritize ${option.label.toLowerCase()} on the next available job.`;break;
     }
     case 'walk':{
       const dirs={north:[0,-1,180],south:[0,1,0],west:[-1,0,270],east:[1,0,90]} as const;
       const d=dirs[action.direction];if(!d)throw new Error('Unknown walking direction.');
-      const target:Vec3=[Math.round((s.player[0]+d[0]*WALK_STEP)*100)/100,0,Math.round((s.player[2]+d[1]*WALK_STEP)*100)/100];
+      let dx:number=d[0],dz:number=d[1],heading:number=d[2];
+      // In character views, the same four inputs mean forward/back/strafe relative to the camera.
+      if(action.viewHeading!==undefined){
+        if(!Number.isFinite(action.viewHeading))throw new Error('Invalid view heading.');
+        heading=normalizeHeading(action.viewHeading);
+        const offset={north:0,south:180,west:90,east:-90}[action.direction];
+        const vector=directionFromAngles(heading+offset);dx=vector[0];dz=vector[2];
+      }
+      const target:Vec3=[Math.round((s.player[0]+dx*WALK_STEP)*100)/100,0,Math.round((s.player[2]+dz*WALK_STEP)*100)/100];
       // Check midpoint and endpoint to avoid tunnelling through narrow obstacles.
       const mid:Vec3=[(target[0]+s.player[0])/2,0,(target[2]+s.player[2])/2];
       if(!walkable(mid,s.location)||!walkable(target,s.location))throw new Error('Path blocked. Walk around the obstacle.');
-      s.player=target;s.heading=d[2];message='Santa walked through the village.';break;
+      s.player=target;s.heading=heading;message='Santa walked through the village.';break;
     }
     case 'load':{
       if(!atBase||!nearSleigh(s))throw new Error('Return to the parked sleigh at the hub to load.');
@@ -159,7 +181,7 @@ export function applyAction(before:GameState,action:Action):Outcome{
       if(stop.id===s.location)throw new Error('Already at that destination.');
       if(!nearSleigh(s))throw new Error('Walk back to the parked sleigh first.');
       if(atBase&&!count(s,'sleigh'))throw new Error('Load some presents before departing.');
-      cost=travelCost(s.location,stop.id);s.location=stop.id;s.player=dismount(stop);s.heading=90;
+      cost=travelCost(s.location,stop.id);s.location=stop.id;s.player=dismount(stop);const facing=stop.id===WORKSHOP.id?WORKSHOP.position:porch(stop);s.heading=normalizeHeading(Math.atan2(facing[0]-s.player[0],facing[2]-s.player[2])*180/Math.PI);
       message=`Arrived at ${stop.name} after ${cost} minutes of flight.`;break;
     }
     case 'deliver':{
