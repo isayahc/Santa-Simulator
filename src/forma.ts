@@ -1,14 +1,10 @@
 import { loadScene, parseScene, serializeScene } from 'open-industries/scene';
-import type { SceneManifest } from 'open-industries/scene';
-import { SCENE_ID } from './scenario.ts';
+import { importOI, validateNative } from './runtime.ts';
+import { SCENE_ID, STATION_DEFS, bindStations } from './scenario.ts';
 import type { Vec3 } from './scenario.ts';
 import type { World } from './world.ts';
 
-/** Narrow consumer of FormaRust's imported astra.scene v1/native snapshot 0.1.0.
- * Not a Rust validator: the upstream CLI performs full validation before publication.
- * This adapter checks the supported subset, pins identity/geometry, and reads current
- * native transforms, never archived source transforms as live state.
- */
+/** Extra game-specific compatibility checks after forma-core validation. */
 type NativeSnapshot = {
   schema_version:string; id:string; revision:number;
   coordinates:{units:string;up_axis:string;handedness:string};
@@ -18,11 +14,29 @@ type NativeSnapshot = {
   regions:unknown[]; dependencies?:unknown[]; source_oi:unknown;
 };
 const same=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b);
-/** Only the exact mission's initial, flat, validated layout is supported in this MVP. */
+function bind(world:World,scene:ReturnType<typeof importOI>):World{
+  if(scene.id!==SCENE_ID||world.workspace.items.length!==scene.instances.length)throw new Error('Invalid layout identity.');
+  const native=new Map(scene.instances.map(i=>[i.id,i]));
+  const items=world.workspace.items.map(i=>{
+    const n=native.get(i.id);
+    if(!n||n.asset_id!==i.asset.id)throw new Error('Missing native instance: '+i.id);
+    if(STATION_DEFS.some(s=>s.id===i.id)&&n.transform.rotation_xyz_deg.some(v=>v!==0))
+      throw new Error('Stations require axis-aligned footprints.');
+    return {...i,position:n.transform.translation_m,rotation:n.transform.rotation_xyz_deg,visible:n.visible};
+  });
+  bindStations(new Map(items.map(i=>[i.id,i.position])));
+  return {workspace:{...world.workspace,items}};
+}
+/** Every launch uses the upstream Rust importer or native validator. */
+export async function fromOI(document:string):Promise<World>{
+  const scene=importOI(SCENE_ID,document);
+  return bind({workspace:await loadScene(document)},scene);
+}
 export async function fromFormaInitial(value:unknown, expected:World):Promise<World>{
   if(!value||typeof value!=='object')throw new Error('Missing FormaRust snapshot.');
+  const scene=validateNative(value);
   const n=value as NativeSnapshot;
-  if(n.schema_version!=='0.1.0'||n.id!==SCENE_ID||n.revision!==0||
+  if(n.schema_version!=='0.1.0'||n.id!==SCENE_ID||
     n.coordinates?.units!=='m'||n.coordinates.up_axis!=='Y'||n.coordinates.handedness!=='right'||
     !same(n.room_width_depth_height_m,expected.workspace.room)||
     !Array.isArray(n.assets)||!Array.isArray(n.instances)||!Array.isArray(n.regions)||n.regions.length||
@@ -40,15 +54,14 @@ export async function fromFormaInitial(value:unknown, expected:World):Promise<Wo
        !same(matches[0].dimensions_xyz_m,reference.dimensions)||source?.source.digest!==reference.source.digest||
        !original||!archived||!same(archived.parts,original.parts))throw new Error('FormaRust source pin or geometry mismatch: '+reference.id);
   }
-  const instances:SceneManifest['instances']=canonical.instances.map(item=>{
+  for(const item of canonical.instances){
     const matches=n.instances.filter(i=>i.id===item.id), native=matches[0];
     if(matches.length!==1||native.asset_id!==item.assetId||native.parent_id!==null||
       native.asset_version!==undefined||native.cloud_version_id!==null||native.name!==item.name||native.visible!==item.visible||
-      !same(native.transform?.translation_m,item.position)||!same(native.transform?.rotation_xyz_deg,item.rotation)){
+      (!STATION_DEFS.some(s=>s.id===item.id)&&!same(native.transform?.translation_m,item.position))||!same(native.transform?.rotation_xyz_deg,item.rotation)){
       throw new Error('This mission requires its pinned initial placements: '+item.id);
     }
-    return {id:native.id,name:native.name,assetId:native.asset_id,position:native.transform.translation_m,rotation:native.transform.rotation_xyz_deg,visible:native.visible};
-  });
-  // Native transforms are authoritative; the original OI archive supplies only pinned geometry.
-  return {workspace:await loadScene({...canonical,room:n.room_width_depth_height_m,instances,bundledAssets:archive.bundledAssets})};
+  }
+  // Expected geometry is pinned above. Take all placements from forma-core.
+  return bind(expected,scene);
 }

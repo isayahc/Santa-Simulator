@@ -1,9 +1,10 @@
-import { CAPACITY, getStop, HOUSES, ORDERS, SCENARIO_VERSION, START_MINUTES, STOPS, WORKSHOP, MATERIALS, ELVES, SHIPMENTS, RECIPES, PACK_RECIPE, emptyMaterials, dismount, porch, distance, walkable, WALK_STEP } from './scenario.ts';
+import { MISSION, MOVEMENT, STEPS, PRODUCTS, production, getStop, HOUSES, ORDERS, SCENARIO_VERSION, START_MINUTES, STOPS, WORKSHOP, MATERIALS, ELVES, SHIPMENTS, dismount, porch, distance, walkable, WALK_STEP } from './scenario.ts';
 import { directionFromAngles, normalizeHeading } from './camera.ts';
 import { canTraverse } from './navigation.ts';
 import type { MaterialCounts, Material, ElfRole, Vec3 } from './scenario.ts';
 
-export type GiftStatus='unmade'|'making'|'made'|'packing'|'warehouse'|'sleigh'|'delivered';
+import type { Command, ProductionState } from './runtime.ts';
+export type GiftStatus=string;
 type Job={id:string;remaining:number};
 export type GameState={
   schema:2;scenario:string;revision:number;location:string;minutes:number;player:Vec3;heading:number;
@@ -13,40 +14,36 @@ export type GameState={
 export type Direction='north'|'south'|'west'|'east';
 export type Action={type:'shift'}|{type:'load';by?:'elves'}|{type:'fly';destination:string}|{type:'deliver'}|{type:'walk';direction:Direction;viewHeading?:number}|{type:'priority';role:ElfRole;priority:string;via?:'nearby'}|{type:'demo-board'};
 export type Outcome={state:GameState;message:string;events:string[]};
-const statuses:GiftStatus[]=['unmade','making','made','packing','warehouse','sleigh','delivered'];
-export const priorityOptions=(role:ElfRole):{id:string;label:string}[]=>role==='receiver'
-  ?[{id:'first',label:'First arrival'},{id:'wood',label:'Timber & paint'},{id:'soft',label:'Fabric & stuffing'},{id:'pack',label:'Packing supplies'}]
-  :[{id:'first',label:'First order'},{id:'toy',label:'Wooden toys'},{id:'teddy',label:'Teddy bears'},...HOUSES.map(h=>({id:h.id,label:h.name}))];
+export function priorityOptions(role:ElfRole):{id:string;label:string}[]{
+  const worker=ELVES.find(e=>e.role===role);
+  if(!worker)return [];
+  if(worker.process==='receive')return [{id:'first',label:'First arrival'},
+    ...SHIPMENTS.filter((q,i)=>SHIPMENTS.findIndex(r=>r.family===q.family)===i).map(q=>({id:q.family,label:q.name}))];
+  return [{id:'first',label:'First order'},...[...PRODUCTS,...HOUSES]
+    .filter(x=>ORDERS.some(o=>o.product===x.id||o.houseId===x.id)).map(x=>({id:x.id,label:x.name}))];
+}
+/** Keep the v2 save format at the boundary. The plan has no Santa-specific identifiers. */
+function fields({stages,...rest}:ProductionState){
+  return {...rest,gifts:stages as GameState['gifts']};
+}
+function move({minutes,jobs,gifts,priorities,received}:GameState,command:Command){
+  return production.execute({minutes,jobs,stages:gifts,priorities,received},command);
+}
 export function initialState():GameState {
-  return {schema:2,scenario:SCENARIO_VERSION,revision:0,location:WORKSHOP.id,minutes:START_MINUTES,player:dismount(WORKSHOP),heading:270,
-    gifts:Object.fromEntries(ORDERS.map(o=>[o.id,'unmade'])),received:[],jobs:{receiver:null,maker:null,packer:null},priorities:{receiver:'first',maker:'first',packer:'first'}};
+  return {schema:2,scenario:SCENARIO_VERSION,revision:0,location:WORKSHOP.id,player:dismount(WORKSHOP),
+    heading:MOVEMENT.initialHeading,...fields(production.initial())};
 }
 export function count(s:GameState,status:GiftStatus):number{return ORDERS.filter(o=>s.gifts[o.id]===status).length;}
 export function forHouse(s:GameState,id:string,status:GiftStatus):number{return ORDERS.filter(o=>o.houseId===id&&s.gifts[o.id]===status).length;}
-export function phase(s:GameState):'playing'|'won'|'lost'{return count(s,'delivered')===ORDERS.length?'won':s.minutes===0?'lost':'playing';}
-export function completedHouses(s:GameState):number{return HOUSES.filter(h=>forHouse(s,h.id,'delivered')===ORDERS.filter(o=>o.houseId===h.id).length).length;}
-export function travelCost(from:string,to:string):number{return Math.ceil(distance(getStop(from).parking,getStop(to).parking)/3)+2;}
+export function phase(s:GameState):'playing'|'won'|'lost'{return count(s,MISSION.goal)===ORDERS.length?'won':s.minutes===0?'lost':'playing';}
+export function completedHouses(s:GameState):number{return HOUSES.filter(h=>forHouse(s,h.id,MISSION.goal)===ORDERS.filter(o=>o.houseId===h.id).length).length;}
+export function travelCost(from:string,to:string):number{return Math.ceil(distance(getStop(from).parking,getStop(to).parking)/MOVEMENT.metersPerMinute)+MOVEMENT.flightBase;}
 export function elapsed(s:GameState):number{return START_MINUTES-s.minutes;}
 export function shipmentStatus(s:GameState,id:string):'transit'|'dock'|'receiving'|'stored' {
   const shipment=SHIPMENTS.find(q=>q.id===id);if(!shipment)throw new Error('Unknown shipment.');
-  return s.received.includes(id)?'stored':s.jobs.receiver?.id===id?'receiving':elapsed(s)>=shipment.arrival?'dock':'transit';
+  return s.received.includes(id)?'stored':Object.values(s.jobs).some(j=>j?.id===id)?'receiving':elapsed(s)>=shipment.arrival?'dock':'transit';
 }
-function add(into:MaterialCounts,delta:Partial<MaterialCounts>,sign=1):void {
-  for(const m of MATERIALS)into[m.id]+=sign*(delta[m.id]??0);
-}
-/** Material ledger is derived from unique, finite shipments and stage reservations.
- * No redundant stock counter can drift away from the production/packing ledger.
- */
-export function inventory(s:GameState):MaterialCounts {
-  const stock=emptyMaterials();
-  for(const shipment of SHIPMENTS)if(s.received.includes(shipment.id))add(stock,shipment.contents);
-  for(const o of ORDERS){
-    const status=s.gifts[o.id];
-    if(status!=='unmade')add(stock,RECIPES[o.product],-1);
-    if(status==='packing'||status==='warehouse'||status==='sleigh'||status==='delivered')add(stock,PACK_RECIPE,-1);
-  }
-  return stock;
-}
+export function inventory(s:GameState):MaterialCounts{return move(s,{kind:'inspect'}).stock;}
 export function materialLedger(s:GameState):{id:Material;transit:number;dock:number;receiving:number;stock:number;allocated:number;total:number}[]{
   const stock=inventory(s);
   return MATERIALS.map(m=>{
@@ -60,76 +57,26 @@ export function materialLedger(s:GameState):{id:Material;transit:number;dock:num
     return q;
   });
 }
-function enough(s:GameState,recipe:Partial<MaterialCounts>):boolean {
-  const stock=inventory(s);return MATERIALS.every(m=>stock[m.id]>=(recipe[m.id]??0));
-}
-/** Deterministic and stable fallback when no order of the preferred category is currently feasible. */
-function chooseOrder(s:GameState,role:'maker'|'packer'){
-  const ready=ORDERS.filter(o=>s.gifts[o.id]===(role==='maker'?'unmade':'made')&&enough(s,role==='maker'?RECIPES[o.product]:PACK_RECIPE));
-  const priority=s.priorities[role];return ready.find(o=>o.product===priority||o.houseId===priority)??ready[0];
-}
-/** Only workshop shifts advance jobs. Travel and loading spend their own mission budget. */
-function workshopMinute(s:GameState,events:string[]):void{
-  s.minutes--;
-  // A job's inputs are allocated on start; output becomes available only on completion.
-  for(const elf of ELVES){
-    const job=s.jobs[elf.role];
-    if(!job)continue;
-    job.remaining--;
-    if(job.remaining===0){
-      if(elf.role==='receiver'){s.received.push(job.id);events.push(`${elf.name} stocked ${job.id}.`);}
-      else{
-        s.gifts[job.id]=elf.role==='maker'?'made':'warehouse';
-        const o=ORDERS.find(o=>o.id===job.id)!;
-        events.push(`${elf.name} ${elf.role==='maker'?'assembled':'wrapped and labelled'} ${o.recipient}'s ${o.name.toLowerCase()}.`);
-      }
-      s.jobs[elf.role]=null;
-    }
-  }
-  if(s.minutes===0)return;
-  for(const elf of ELVES){
-    if(s.jobs[elf.role])continue;
-    if(elf.role==='receiver'){
-      const dock=SHIPMENTS.filter(q=>shipmentStatus(s,q.id)==='dock');
-      const selected=dock.find(q=>q.family===s.priorities.receiver)??dock[0];
-      if(selected){s.jobs.receiver={id:selected.id,remaining:elf.duration};events.push(`${elf.name} started receiving ${selected.id}.`);}
-    }else{
-      const role=elf.role, order=chooseOrder(s,role);
-      if(order){
-        s.gifts[order.id]=role==='maker'?'making':'packing';
-        s.jobs[role]={id:order.id,remaining:elf.duration};
-        events.push(`${elf.name} started ${order.recipient}'s ${role==='maker'?order.name.toLowerCase():'gift label & wrapping'}.`);
-      }
-    }
-  }
-}
-/** Validate one save: unique shipment receipts, bounded live jobs and nonnegative material ledger. */
+/** Rust validates production, receipts, reservations and capacity. Check player fields here. */
 export function validateState(value:unknown):GameState{
   if(!value||typeof value!=='object')throw new Error('Invalid save.');
   const s=value as GameState;
-  if(s.schema!==2||s.scenario!==SCENARIO_VERSION||!Number.isSafeInteger(s.revision)||s.revision<0||!Number.isInteger(s.minutes)||s.minutes<0||s.minutes>START_MINUTES||
-     !STOPS.some(x=>x.id===s.location)||!Array.isArray(s.player)||!walkable(s.player,s.location)||!Number.isFinite(s.heading)||s.heading<0||s.heading>=360||
-     !s.gifts||typeof s.gifts!=='object'||Object.keys(s.gifts).length!==ORDERS.length||!ORDERS.every(o=>statuses.includes(s.gifts[o.id]))||
-     !Array.isArray(s.received)||new Set(s.received).size!==s.received.length||!s.received.every(id=>SHIPMENTS.some(q=>q.id===id&&q.arrival<=elapsed(s)))||
-     !s.jobs||!s.priorities||Object.keys(s.jobs).length!==ELVES.length||Object.keys(s.priorities).length!==ELVES.length||
-     count(s,'sleigh')>CAPACITY)throw new Error('Save does not match the supply-chain scenario.');
-  for(const elf of ELVES){
-    if(!priorityOptions(elf.role).some(o=>o.id===s.priorities[elf.role]))throw new Error('Invalid elf priority.');
-    const job=s.jobs[elf.role];
-    if(job!==null&&(!job||typeof job.id!=='string'||!Number.isInteger(job.remaining)||job.remaining<1||job.remaining>elf.duration))throw new Error('Invalid elf job.');
-    if(elf.role==='receiver'&&job&&(!SHIPMENTS.some(q=>q.id===job.id&&q.arrival<=elapsed(s))||s.received.includes(job.id)))throw new Error('Invalid receipt job.');
-    if(elf.role!=='receiver'){
-      const stage=elf.role==='maker'?'making':'packing';
-      if(count(s,stage)!==(job?1:0)||job&&s.gifts[job.id]!==stage)throw new Error('Gift work-in-process and job disagree.');
-    }
-  }
-  if(MATERIALS.some(m=>inventory(s)[m.id]<0))throw new Error('Save spends unreceived raw materials.');
-  return {schema:2,scenario:SCENARIO_VERSION,revision:s.revision,location:s.location,minutes:s.minutes,player:[...s.player],heading:s.heading,
-    gifts:{...s.gifts},received:[...s.received],jobs:{receiver:s.jobs.receiver?{...s.jobs.receiver}:null,maker:s.jobs.maker?{...s.jobs.maker}:null,packer:s.jobs.packer?{...s.jobs.packer}:null},priorities:{...s.priorities}};
+  if(s.schema!==2||s.scenario!==SCENARIO_VERSION||!Number.isSafeInteger(s.revision)||s.revision<0||
+     !STOPS.some(x=>x.id===s.location)||!Array.isArray(s.player)||!walkable(s.player,s.location)||!Number.isFinite(s.heading)||s.heading<0||s.heading>=360)
+    throw new Error('Save does not match the supply-chain scenario.');
+  return {schema:2,scenario:SCENARIO_VERSION,revision:s.revision,location:s.location,player:[...s.player],heading:s.heading,
+    ...fields(move(s,{kind:'inspect'}).state)};
 }
-export function nearSleigh(s:GameState):boolean{return distance(s.player,getStop(s.location).parking)<=3.4;}
-export function nearPorch(s:GameState):boolean{return s.location!==WORKSHOP.id&&distance(s.player,porch(getStop(s.location)))<=5.0;}
-export const ELF_TALK_RANGE=2.1;
+function describe(event:{worker:string;id:string;started:boolean}):string{
+  const w=ELVES.find(e=>e.role===event.worker)!;
+  const order=ORDERS.find(o=>o.id===event.id);
+  if(!order)return w.name+(event.started?' started receiving ':' stocked ')+event.id+'.';
+  const verb=event.started?'started':STEPS.find(step=>step.id===w.process)!.completed;
+  return w.name+' '+verb+' '+order.recipient+"'s "+order.name.toLowerCase()+'.';
+}
+export function nearSleigh(s:GameState):boolean{return distance(s.player,getStop(s.location).parking)<=MOVEMENT.boardRange;}
+export function nearPorch(s:GameState):boolean{return s.location!==WORKSHOP.id&&distance(s.player,porch(getStop(s.location)))<=MOVEMENT.porchRange;}
+export const ELF_TALK_RANGE=MOVEMENT.talkRange;
 /** The idle/work pose is shared by the game interaction and OI projection. */
 export function elfPosition(s:GameState,role:ElfRole):Vec3{
   const elf=ELVES.find(e=>e.role===role);if(!elf)throw new Error('Unknown elf.');
@@ -145,14 +92,20 @@ export function applyAction(before:GameState,action:Action):Outcome{
   const s=validateState(before);
   if(phase(s)!=='playing'&&action.type!=='walk')throw new Error('This mission has ended.');
   const atBase=s.location===WORKSHOP.id;
-  const events:string[]=[];let cost=0,message='';
+  const events:string[]=[];let message='';
+  function commit(command:Command){
+    const result=move(s,command);
+    Object.assign(s,fields(result.state));
+    events.push(...result.events.map(describe));
+    return result.batch;
+  }
   switch(action.type){
-    case 'shift':cost=Math.min(5,s.minutes);message=`Advanced the workshop by ${cost} minutes.`;break;
+    case 'shift':commit({kind:'shift'});message=`Advanced the workshop by ${before.minutes-s.minutes} minutes.`;break;
     case 'priority':{
       const option=priorityOptions(action.role).find(o=>o.id===action.priority);
       if(!option||!ELVES.some(e=>e.role===action.role))throw new Error('Unknown elf priority.');
       if(action.via!==undefined&&(action.via!=='nearby'||!canTalkToElf(s,action.role)))throw new Error('Walk closer to the elf before assigning a priority.');
-      s.priorities[action.role]=option.id;
+      commit({kind:'priority',worker:action.role,priority:option.id});
       message=`${ELVES.find(e=>e.role===action.role)!.name} will prioritize ${option.label.toLowerCase()} on the next available job.`;break;
     }
     case 'walk':{
@@ -181,31 +134,25 @@ export function applyAction(before:GameState,action:Action):Outcome{
     }
     case 'load':{
       if(!atBase||(action.by!=='elves'&&!nearSleigh(s)))throw new Error('Return to the parked sleigh at the hub to load.');
-      const batch=ORDERS.filter(o=>s.gifts[o.id]==='warehouse').slice(0,CAPACITY-count(s,'sleigh'));
-      if(!batch.length)throw new Error('No wrapped presents available or no cargo space.');
-      batch.forEach(o=>s.gifts[o.id]='sleigh');cost=2;message=`Dispatched ${batch.length} addressed presents to the sleigh.`;break;
+      const batch=commit({kind:'load'});
+      message=`Dispatched ${batch.length} addressed presents to the sleigh.`;break;
     }
     case 'fly':{
       const stop=getStop(action.destination);
       if(stop.id===s.location)throw new Error('Already at that destination.');
       if(!nearSleigh(s))throw new Error('Walk back to the parked sleigh first.');
-      if(atBase&&!count(s,'sleigh'))throw new Error('Load some presents before departing.');
-      cost=travelCost(s.location,stop.id);s.location=stop.id;s.player=dismount(stop);const facing=stop.id===WORKSHOP.id?WORKSHOP.position:porch(stop);s.heading=normalizeHeading(Math.atan2(facing[0]-s.player[0],facing[2]-s.player[2])*180/Math.PI);
+      if(atBase&&!count(s,MISSION.cargo))throw new Error('Load some presents before departing.');
+      const cost=travelCost(s.location,stop.id);commit({kind:'travel',cost});s.location=stop.id;s.player=dismount(stop);const facing=stop.id===WORKSHOP.id?WORKSHOP.position:porch(stop);s.heading=normalizeHeading(Math.atan2(facing[0]-s.player[0],facing[2]-s.player[2])*180/Math.PI);
       message=`Arrived at ${stop.name} after ${cost} minutes of flight.`;break;
     }
     case 'deliver':{
       if(!nearPorch(s))throw new Error('Walk near the porch at the sleigh’s current destination.');
-      const batch=ORDERS.filter(o=>o.houseId===s.location&&s.gifts[o.id]==='sleigh');
-      if(!batch.length)throw new Error('No undelivered presents for this address are on board.');
-      batch.forEach(o=>s.gifts[o.id]='delivered');cost=3;
+      const ids=commit({kind:'deliver',destination:s.location});
+      const batch=ORDERS.filter(o=>ids.includes(o.id));
       message=`Delivered to ${batch.map(o=>o.recipient).join(' & ')} at ${getStop(s.location).address}.`;break;
     }
     default:throw new Error('Unknown action.');
   }
-  if(cost>before.minutes)throw new Error('Not enough time before midnight.');
-  if(action.type==='shift'){
-    for(let i=0;i<cost;i++)workshopMinute(s,events);
-  }else s.minutes-=cost;
   s.revision++;return {state:validateState(s),message,events};
 }
 export function available(s:GameState,a:Action):boolean{try{applyAction(s,a);return true;}catch{return false;}}

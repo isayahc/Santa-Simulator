@@ -24,6 +24,14 @@ jobs:
           ref: 0afaac9fdaeaa5d9506420458e1425f3cecbd756
           path: .contract/FormaRust
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - name: Test the native production extension
+        run: cargo test --locked --manifest-path runtime/Cargo.toml
+      - name: Rebuild the browser module and exercise the same scenarios
+        run: |
+          npm run runtime:build
+          npm test
       - name: Build real upstream validator
         working-directory: .contract/FormaRust
         run: cargo build --locked -p forma-service
