@@ -1,8 +1,8 @@
 # 🎅 Santa Simulator
 
-**Make presents. Load the sleigh. Deliver them before midnight.**
+**Receive materials. Direct your elves. Deliver addressed gifts before midnight.**
 
-Santa Simulator is an original, local-first Christmas logistics game built as an independent consumer of the released OpenIndustries SDK. Five snowy houses each need two gifts; Santa has 180 simulated minutes and a six-present sleigh. Finish all orders in two or more sorties.
+Santa Simulator is an original, local-first Christmas logistics game built as an independent consumer of the released OpenIndustries SDK. Five snowy houses each need two gifts; Santa has 180 simulated minutes and a six-present sleigh. Finish all orders in two or more sorties. The open-front North Pole Supply Hub has inbound pallets, six raw-material stocks, assembly and wrapping benches, and dispatch staging.
 
 ## Play locally
 
@@ -15,28 +15,32 @@ npm run dev
 
 Open the URL printed by Vite (normally `http://127.0.0.1:5173`).
 
-1. **Make 2 presents** repeatedly at the workshop.
-2. **Load sleigh** (up to six presents).
-3. Choose a destination, then **Fly**. Travel consumes distance-based simulated time.
-4. **Deliver gifts** only when the sleigh is at the correct house with matching gifts.
-5. Return to the workshop to load the remaining orders.
+1. Set each elf's priority in **Elf crew**. Pip receives supplier pallets; Tinsel assembles wooden toys or teddy bears; Merry wraps and labels finished products.
+2. **Advance shift** by five simulated minutes, or use **Run workshop** to advance automatically (pause whenever you want). Priority changes take effect on the next feasible job, not mid-job.
+3. Switch between **Santa POV**, **Third person**, and **Management** (or press **C**). In character views, **WASD**, arrow keys and the on-screen pad move relative to the camera; drag the viewport or press **Q/R** to look around. The management view uses compass-relative movement, orbit dragging and scroll zoom.
+4. Walk within 2.1 metres of an elf and press **E** (or tap **Talk**) to view their active job and assign the next priority. Walk near a wrapped present and press **F** (or tap **Read gift label**) to inspect its recipient, fictional address and contents. Press **Escape** to close a conversation or label.
+5. Inspect the material ledger, inbound shipments and individual addresses. Ready gifts can be loaded into the six-present sleigh when Santa is near it at the hub.
+6. Choose a destination and fly. Deliver matching gifts near the porch, then return to the hub to load the remaining orders.
 
-Drag/scroll in the viewport to orbit/zoom; **Overview** and **Find Santa** change the view. The mission is saved in local storage after each accepted action. Use **New mission** to restart. **Export OI scene** downloads a portable observation of the current world for use in OI/FormaRust.
+All recipient names and addresses are fictional. The six finite supplier lots contain exactly the materials required for ten orders. Wooden toys consume two wood and one paint; teddy bears consume two cloth and one stuffing; wrapping consumes one paper and one ribbon per gift. Inputs are reserved at job start and outputs only become available on completion. Elves continue working during flights and deliveries; walking and priority changes do not consume mission time.
+
+The mission is saved in local storage after each accepted action. The supply-chain scenario uses a new save key rather than silently interpreting the original MVP save. Use **New mission** to restart. **Export OI scene** downloads a portable observation of the current world for use in OI/FormaRust.
 
 ## Architecture
 
 | Layer | Responsibility |
 | --- | --- |
 | `src/scenario.ts` | Fixed scenario, stable entities, declarative station positions and gift orders |
-| `src/game.ts` | Single authoritative mission reducer: unique gift status, current stop, time, revision |
+| `src/game.ts` | Single authoritative mission reducer: unique gift status, shipment receipts, elf jobs and priorities, Santa position, time, revision |
 | `src/persistence.ts` | Validated local save; no scene transforms or duplicate counters |
 | `src/world.ts` | Procedurally authored original low-poly assets, OI manifest and pure read-only state projection |
-| `src/main.ts` | Player commands, inventory/order UI, OI viewport |
+| `src/camera.ts` | Pure Y-up camera orientation math; no game or scene authority |
+| `src/main.ts` | Player commands, proximity interaction panels, camera mode and inventory/order UI, OI viewport |
 | `src/forma.ts` | Narrow read adapter for a real validated FormaRust initial snapshot |
 
-The released `open-industries@0.2.0` package provides `parseAsset`, `serializeScene`, `loadScene`, and `createViewport`. Meshes are generated during `world:export` with a SHA-256 content pin; the runtime loads the portable `astra.scene` v1 document. All geometry is original, authored procedurally in this project. OI consumes evaluated poses; it does not execute game rules.
+The released `open-industries@0.2.0` package provides `parseAsset`, `serializeScene`, `loadScene`, and `createViewport`. Meshes are generated during `world:export` with a SHA-256 content pin; the runtime loads the portable `astra.scene` v1 document. All geometry is original, authored procedurally in this project. OI consumes evaluated poses; it does not execute game rules. First person uses a camera at the avatar's eye height and hides the Santa mesh in the viewport only; native/portable scene exports retain the full character. Elf positions are shared by proximity validation and world projection, so nearby priorities cannot be applied remotely through the local interaction.
 
-No independent mutable scene graph is saved, and no second physics loop or copy of the FormaRust editor is implemented. The mission saves stable IDs and game-specific state; sleigh/gift transforms are derived from that state and the fixed declared layout. Exported scenes are observations, not a separate restore/edit mechanism. One active browser tab is supported (cross-tab changes fence the UI, but storage is not a distributed lock).
+No independent mutable scene graph is saved, and no second physics loop or copy of the FormaRust editor is implemented. The mission saves stable IDs and game-specific state; sleigh/avatar/gift/material visibility and transforms are derived from that state and the fixed declared layout. Exported scenes are observations, not a separate restore/edit mechanism. One active browser tab is supported (cross-tab changes fence the UI, but storage is not a distributed lock).
 
 ### FormaRust contract mode
 
@@ -69,10 +73,10 @@ SANTA_FORMA_MODE=1 npm run test:browser
 
 Linux CI uses the npm-pinned Chromium headless shell instead of a separate browser CDN/apt download. To use it locally on Linux, set `SANTA_BUNDLED_CHROMIUM=1` for the browser test.
 
-The browser smoke test plays the complete mission, checks reload persistence, exports the portable scene, and checks mobile overflow. It saves screenshots to `test-results/`.
+The browser smoke test switches all three cameras, looks around in first person, approaches an elf and assigns a priority, reads a nearby gift label, walks Santa, inspects the addressed order manifest, plays the complete mission, checks reload persistence, exports the portable scene, and checks mobile overflow. It saves screenshots to `test-results/`.
 
 ## Scope and next milestones
 
-This MVP is a turn-based, deterministic logistics game, not a physically validated simulation. Flight jumps between declared stops; the workshop produces in batches rather than mechanically simulating assembly lines. The clock advances on accepted commands only. No hand-coded per-house execution script, cloud account, AI planner, multiplayer, or server-side save is required.
+This MVP is a deterministic logistics game, not a physically validated simulation. Flight jumps between declared stops; Santa walks in 0.8 m steps with conservative obstacle checks; first-person looking uses drag/keyboard rotation (no pointer lock), elf work progresses with discrete simulated minutes rather than physically simulated handling and assembly. Raw materials enter through finite supplier manifests and leave as allocated components in dispatched gifts, not as independently traded material lots. OI renders state only, and FormaRust validates scene contracts; neither is a competing game-state authority. No cloud account, AI planner, multiplayer, or server-side save is required.
 
-Next milestones: continuous sleigh motion/collisions in the canonical runtime, live FormaRust execution and state binding (rather than just validated layout import), and OpenForma-authored workshop machinery with real process/inventory receipts. Implement these behind the domain boundary, not by adding a second scene authority.
+Next milestones: continuous character movement and physically grounded cargo handling, live FormaRust execution and state binding (rather than just validated layout import), and OpenForma-authored workshop machinery with real process/inventory receipts. Implement these behind the domain boundary, not by adding a second scene authority.

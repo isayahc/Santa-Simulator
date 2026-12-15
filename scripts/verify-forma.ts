@@ -26,7 +26,8 @@ await writeFile('public/forma-world.json',validated);
 await mkdir('.contract',{recursive:true});
 await writeFile('.contract/santa.oi.json',baseline);
 let game=initial;
-for(const action of [{type:'make'},{type:'load'},{type:'fly',destination:'pine'},{type:'deliver'}] as const) game=applyAction(game,action).state;
+for(let n=0;n<10;n++)game=applyAction(game,{type:'shift'}).state;
+for(const action of [{type:'load'},{type:'fly',destination:'pine'},{type:'deliver'}] as const) game=applyAction(game,action).state;
 const observation=exportScene(world,game);
 const active=JSON.parse(invoke(['validate'],invoke(['import-oi',SCENE_ID],observation)));
 for(const instance of parseScene(observation).instances){
