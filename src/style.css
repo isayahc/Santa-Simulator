@@ -41,7 +41,7 @@ footer{text-align:center;font-size:11px;color:#748ba5;padding:18px 0 2px}
 @media(max-width:730px){.operations{grid-template-columns:1fr;gap:12px}.shipments{display:block}.workshop .inventory{grid-template-columns:repeat(4,minmax(0,1fr))}.workshop .actions{flex-wrap:wrap}.workshop .actions button{flex-basis:40%}.hint{max-width:55%;font-size:10px}.elf-row label{min-width:120px}.scene-footer #player-position{order:3;width:100%}}
 /* Camera and proximity interactions are overlays, never independent 3D scene state. */
 .view-controls{gap:5px;flex-wrap:wrap;justify-content:flex-end}.view-controls button[aria-pressed=true]{background:#3d5148;border-color:var(--green);color:#e0f7e7}
-#look-surface{position:absolute;inset:0;cursor:grab;touch-action:none;z-index:1}#look-surface:active{cursor:grabbing}.viewport-wrap[data-mode=overview] #look-surface{display:none}
+#look-surface{position:absolute;inset:0;cursor:grab;touch-action:none;z-index:1}#look-surface:active{cursor:grabbing}.viewport-wrap[data-mode=overview] #look-surface,.viewport-wrap[data-mode=workshop] #look-surface{display:none}
 .viewport-label{z-index:2;flex-wrap:wrap;max-width:80%;gap:6px}#camera-label{font-size:10px;color:#b7d8cb;padding-left:7px;border-left:1px solid #58716f}
 #crosshair{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:#fff;font:24px monospace;text-shadow:0 1px 4px #182a34;pointer-events:none;z-index:2}
 #crosshair[hidden],.nearby-actions [hidden],.interaction-panel[hidden],.interaction-panel [hidden]{display:none}

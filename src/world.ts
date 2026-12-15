@@ -244,7 +244,6 @@ export async function createWorldDefinition():Promise<World> {
 /** All dynamic poses, visibility and counts are observations of the single game state. */
 export function project(world:World, state:GameState):Workspace {
   const parking=getStop(state.location).parking,stock=inventory(state);
-  const warehouse=ORDERS.filter(g=>state.gifts[g.id]==='warehouse'),made=ORDERS.filter(g=>state.gifts[g.id]==='made');
   const cargo=ORDERS.filter(g=>state.gifts[g.id]==='sleigh');
   const items=world.workspace.items.map(i=>{
     if(i.id==='santa-sleigh')return {...i,position:[...parking] as Vec3};
@@ -265,9 +264,9 @@ export function project(world:World, state:GameState):Workspace {
     if(status==='making')position=[STATIONS.assembly[0],1.02,STATIONS.assembly[2]];
     else if(status==='packing')position=[STATIONS.packing[0],1.02,STATIONS.packing[2]];
     else if(status==='made'){
-      const n=made.indexOf(order);position=[STATIONS.finished[0]-1.2+(n%4)*.8,.22,STATIONS.finished[2]-.4+Math.floor(n/4)*.42];
+      const n=ORDERS.indexOf(order);position=[STATIONS.finished[0]-1.2+(n%4)*.8,.22,STATIONS.finished[2]-.4+Math.floor(n/4)*.42];
     }else if(status==='warehouse'){
-      const n=warehouse.indexOf(order);position=[STATIONS.dispatch[0]-.57+(n%3)*.57,.22+Math.floor(n/6)*.57,STATIONS.dispatch[2]-.3+(Math.floor(n/3)%2)*.6];
+      const n=ORDERS.indexOf(order);position=[STATIONS.dispatch[0]-.57+(n%3)*.57,.22+Math.floor(n/6)*.57,STATIONS.dispatch[2]-.3+(Math.floor(n/3)%2)*.6];
     }else if(status==='sleigh'){
       const n=cargo.indexOf(order);position=[parking[0]-1.0+Math.floor(n/2)*.52,parking[1]+.81,parking[2]+(n%2-.5)*.56];
     }else if(status==='delivered'){
