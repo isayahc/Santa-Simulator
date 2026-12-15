@@ -19,7 +19,7 @@ Open the URL printed by Vite (normally `http://127.0.0.1:5173`).
 
 The guided demo presents one recommended task at a time. A new mission can be completed in eight primary clicks: **Prepare gifts**, **Load sleigh**, three doorstep deliveries, **Return & reload**, and two more deliveries.
 
-Workshop waiting is compressed; boarding, flight, cargo loading and doorstep handoff use clearly labeled scripted shortcuts rather than physical handling. The same mission reducer still checks finite material stocks, recipes, elapsed time, sleigh capacity and matching fictional addresses. The gifts and deliveries are not invented by the shortcut. You can walk around, change camera, speak to elves and inspect labels between tasks; the guide resumes from your actual saved progress.
+Workshop waiting is compressed; boarding, flight, cargo loading and doorstep handoff use clearly labeled scripted shortcuts rather than physical handling. As wrapping completes, Merry visibly lifts and carries the addressed parcel from the packing bench to dispatch. During loading, the three elves carry the exact selected gifts to the sleigh in batches. Guided third-person play briefly cuts to a workshop close-up, then restores the player's camera. Choose a camera or drag to take control; reduced-motion preferences skip the scripted carries. These are temporary OI instance and part poses, not grasp/contact dynamics or additional mission state. The same mission reducer still checks finite material stocks, recipes, elapsed time, sleigh capacity and matching fictional addresses. The gifts and deliveries are not invented by the shortcut. You can walk around, change camera, speak to elves and inspect labels between tasks; the guide resumes from your actual saved progress. Click **Fullscreen** beside the camera controls (or press **M**) to expand the game view while keeping the next guided objective, camera and interaction controls available. Click **Exit fullscreen**, press **M**, or use browser **Esc** to return to the dashboard. Browsers that disallow native fullscreen use an in-page immersive view instead. In detailed mode, exit fullscreen to access the logistics dashboard.
 
 ### Detailed mode
 
@@ -42,6 +42,7 @@ The mission is saved in local storage after each accepted action. The supply-cha
 | --- | --- |
 | `src/scenario.ts` | Fixed scenario, stable entities, declarative station positions and gift orders |
 | `src/game.ts` | Single authoritative mission reducer: unique gift status, shipment receipts, elf jobs and priorities, Santa position, time, revision |
+| `src/carry.ts` | Pure pickup/carry/placement presentation clip derived from committed gift transitions; stable OI instance and part poses |
 | `src/demo.ts` | Pure guided task planner that composes validated mission actions; no independent simulation or inventory |
 | `src/persistence.ts` | Validated local save; no scene transforms or duplicate counters |
 | `src/world.ts` | Procedurally authored original low-poly assets, OI manifest and pure read-only state projection |

@@ -23,13 +23,36 @@ try{
   await demo.locator('[data-play-mode="detailed"]').click();assert.equal(await demo.locator('.workshop.manual-only').isVisible(),true);
   await demo.locator('[data-play-mode="demo"]').click();assert.equal(await demo.locator('#guided-task').isVisible(),true);
   await mkdir('test-results',{recursive:true});await demo.screenshot({path:'test-results/santa-guided-start.png',fullPage:true});
+  // Native fullscreen retains the existing objective and all camera/interaction controls.
+  const fullscreen=demo.locator('#fullscreen-button');
+  await fullscreen.click();
+  await demo.locator('#game-scene.is-fullscreen').waitFor();
+  assert.equal(await fullscreen.getAttribute('aria-pressed'),'true');
+  assert.equal(await demo.locator('#game-scene #guided-task').count(),1);
+  await demo.waitForFunction(()=>{const rect=document.querySelector('#game-scene')!.getBoundingClientRect();const canvas=document.querySelector('#viewport canvas')!;return Math.abs(rect.width-innerWidth)<2&&Math.abs(rect.height-innerHeight)<2&&canvas.clientHeight>innerHeight*.65;});
+  await demo.locator('[data-camera="first"]').click();
+  assert.equal(await demo.locator('#crosshair').isVisible(),true);
+  await demo.screenshot({path:'test-results/santa-fullscreen.png'});
+  await demo.locator('[data-camera="third"]').click();
   const expected=['Prepare gifts','Load sleigh','Deliver 2 gifts','Deliver 2 gifts','Deliver 2 gifts','Return & reload','Deliver 2 gifts','Deliver 2 gifts'];
   for(const [i,label] of expected.entries()){
     await demo.locator('#demo-next:enabled').waitFor({timeout:30000});
     assert.equal(await demo.locator('#demo-next').innerText(),label);
     await demo.locator('#demo-next').click();
-    await demo.locator('#demo-next:enabled').waitFor({timeout:30000});
+    if(i===0||i===1){
+      const kind=i===0?'dispatch':'loading';
+      await demo.locator('#viewport[data-carrying="'+kind+'"]').waitFor({timeout:30000});
+      assert.equal(await demo.locator('#demo-next').isDisabled(),true);
+      await demo.waitForTimeout(650);
+      await demo.locator('.viewport-wrap').screenshot({path:'test-results/santa-carry-'+kind+'.png'});
+    }
+    await demo.locator('#demo-next:enabled').waitFor({timeout:60000});
     if(i===0){
+      // Execute the first guided task while fullscreen and exit without losing progress.
+      await fullscreen.click();
+      await demo.waitForFunction(()=>!document.querySelector('#game-scene')!.classList.contains('is-fullscreen'));
+      assert.equal(await fullscreen.getAttribute('aria-pressed'),'false');
+      assert.equal(await demo.locator('#game-scene #guided-task').count(),0);
       assert.equal(await demo.locator('#demo-next').innerText(),'Load sleigh');
       await demo.screenshot({path:'test-results/santa-guided-ready.png',fullPage:true});
       // Walking away is optional; the guided load action must recover without a manual return.
@@ -41,6 +64,17 @@ try{
   assert.match(await demo.locator('#delivered').innerText(),/^10\s*\/ 10$/);
   await demo.setViewportSize({width:390,height:844});await demo.screenshot({path:'test-results/santa-guided-mobile.png',fullPage:true});
   assert.equal(await demo.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
+  // Mobile/embedded browsers without native fullscreen still get a viewport-sized view.
+  await demo.evaluate(()=>Object.defineProperty(document,'fullscreenEnabled',{value:false,configurable:true}));
+  await demo.keyboard.press('m');
+  await demo.locator('#game-scene.is-fullscreen').waitFor();
+  assert.equal(await demo.evaluate(()=>document.fullscreenElement),null);
+  assert.equal(await demo.locator('#demo-next').isVisible(),true);
+  assert.equal(await demo.evaluate(()=>{const r=document.querySelector('#game-scene')!.getBoundingClientRect();return Math.abs(r.width-innerWidth)<2&&Math.abs(r.height-innerHeight)<2;}),true);
+  await demo.screenshot({path:'test-results/santa-fullscreen-mobile.png'});
+  await demo.keyboard.press('Escape');
+  await demo.waitForFunction(()=>!document.querySelector('#game-scene')!.classList.contains('is-fullscreen'));
+  await demo.evaluate(()=>delete (document as unknown as Record<string,unknown>).fullscreenEnabled);
   assert.deepEqual(demoErrors,[]);
   // Reuse the page for the single-process Linux headless shell; clear the completed save first.
   await demo.evaluate(()=>localStorage.clear());
@@ -129,5 +163,5 @@ try{
   await page.screenshot({path:'test-results/santa-mobile.png',fullPage:true});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
   assert.deepEqual(errors,[]);
-  console.log('Browser smoke: eight-click guided demo, detailed mode, WebGL viewport, three camera modes, drag look, proximity elf assignment and gift label, keyboard and button walking, addressed orders, full mission, reload, scene export, mobile layout passed.');
+  console.log('Browser smoke: eight-click guided demo, native and fallback fullscreen, detailed mode, WebGL viewport, three camera modes, drag look, proximity elf assignment and gift label, keyboard and button walking, addressed orders, full mission, reload, scene export, mobile layout passed.');
 }finally{await browser?.close();proc.kill();}

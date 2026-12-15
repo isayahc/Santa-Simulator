@@ -64,3 +64,36 @@ footer{text-align:center;font-size:11px;color:#748ba5;padding:18px 0 2px}
 #app[data-play-mode=demo] .stats>div{min-height:80px}#app footer{display:flex;align-items:center;justify-content:center;gap:5px;flex-wrap:wrap}footer .engine{display:inline-flex}
 @media(max-width:730px){#app[data-play-mode=demo] .layout{grid-template-columns:1fr}.topbar{align-items:flex-start}.header-right{flex-wrap:wrap;justify-content:flex-end;gap:5px}.play-mode .quiet{font-size:10px;padding:5px}.demo-task{padding:12px}.demo-task-body{align-items:stretch;flex-direction:column;gap:10px}.demo-task-body button{width:100%;padding:12px}.demo-task-body h2{font-size:18px}.demo-progress{gap:5px}.demo-progress>span:not(.demo-tag){padding:4px 6px;font-size:10px}.demo-tag{font-size:10px}}
 .demo-toast{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);z-index:5;border:1px solid #e1c06c;background:#16372fe8;color:#ffe5a5;font-size:13px;font-weight:700;padding:12px 16px;border-radius:9px;white-space:nowrap;box-shadow:0 8px 25px #0006;pointer-events:none;max-width:92%;overflow:hidden;text-overflow:ellipsis}.demo-toast[hidden]{display:none}
+
+/* Immersive game view: the renderer resizes with its existing host, not a second canvas. */
+.fullscreen-button{display:inline-flex;align-items:center;gap:5px}.fullscreen-icon{font-size:17px;line-height:1}
+.fullscreen-button[aria-pressed=true]{background:#344c48;border-color:var(--green)}
+body.game-fullscreen{overflow:hidden}
+#game-scene.is-fullscreen{position:fixed;inset:0;z-index:1000;width:100%;height:100%;height:100dvh;max-width:none;max-height:none;border:0;border-radius:0;display:flex;flex-direction:column;background:#142337}
+#game-scene:fullscreen{width:100%;height:100%;max-width:none;max-height:none}
+#game-scene.is-fullscreen .card-head{flex-shrink:0;padding:10px 16px;gap:10px}
+#game-scene.is-fullscreen .viewport-wrap{flex:1;min-height:0;height:auto}
+#game-scene.is-fullscreen #viewport{position:absolute;inset:0;height:100%;width:100%}
+#game-scene.is-fullscreen .scene-footer{flex-shrink:0;padding:7px 15px}
+#game-scene.is-fullscreen #guided-task{margin:0;border-radius:0;border-width:1px 0 0;flex-shrink:0;padding:10px 16px}
+#game-scene.is-fullscreen #guided-task .demo-progress,#game-scene.is-fullscreen #demo-feedback{display:none}
+#game-scene.is-fullscreen #guided-task h2{font-size:17px}
+#game-scene.is-fullscreen #guided-task .demo-task-body{align-items:center;flex-direction:row}
+#game-scene.is-fullscreen #guided-task .demo-task-body button{width:auto;min-width:130px;padding:10px 15px}
+#game-scene.is-fullscreen .interaction-panel{max-height:calc(100% - 115px);overflow:auto}
+@media(max-width:730px){#game-scene.is-fullscreen .card-head{padding:8px;flex-wrap:wrap}
+#game-scene.is-fullscreen .view-controls{max-width:none;justify-content:flex-start}
+#game-scene.is-fullscreen #guided-task{padding:8px 10px}
+#game-scene.is-fullscreen #guided-task h2{font-size:14px}
+#game-scene.is-fullscreen #guided-task .demo-task-body p{font-size:11px}
+#game-scene.is-fullscreen #guided-task .demo-task-body button{min-width:0;font-size:12px;padding:9px 10px}
+#game-scene.is-fullscreen .scene-footer{font-size:10px;padding:6px 8px;gap:5px}
+#game-scene.is-fullscreen .scene-footer #player-position{width:auto;order:0}}
+@media(max-height:500px){#game-scene.is-fullscreen .card-head{padding:5px 10px}
+#game-scene.is-fullscreen .card-head p,#game-scene.is-fullscreen #demo-detail,#game-scene.is-fullscreen .scene-footer{display:none}
+#game-scene.is-fullscreen #guided-task{padding:5px 10px}
+#game-scene.is-fullscreen .interaction-panel{top:51px;max-height:calc(100% - 65px)}}
+
+/* Do not cover the elf and parcel with the operation caption during a carry. */
+.viewport-wrap:has(#viewport[data-carrying]) .demo-toast{top:12px;right:12px;left:auto;transform:none;max-width:45%;padding:8px 12px;white-space:normal;font-size:12px}
+@media(max-width:730px){.viewport-wrap:has(#viewport[data-carrying]) .demo-toast{top:86px;right:9px;max-width:48%;font-size:10px}}
