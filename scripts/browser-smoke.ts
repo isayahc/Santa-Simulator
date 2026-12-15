@@ -8,7 +8,11 @@ const base='http://127.0.0.1:4181';
 let browser:Awaited<ReturnType<typeof chromium.launch>>|undefined;
 try{
   for(let i=0;i<60;i++){if(await fetch(base).then(r=>r.ok).catch(()=>false))break;await new Promise(r=>setTimeout(r,300));}
-  browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||undefined,args:['--no-sandbox','--enable-webgl','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+  // The npm-pinned Linux headless shell avoids Playwright CDN/apt failures in CI.
+  // Other platforms retain the normal Playwright browser installation or explicit executable.
+  const bundled=process.env.SANTA_BUNDLED_CHROMIUM==='1'?(await import('@sparticuz/chromium')).default:undefined;
+  const executablePath=process.env.CHROMIUM_EXECUTABLE_PATH || (bundled?await bundled.executablePath():undefined);
+  browser=await chromium.launch({headless:true,executablePath,args:[...(bundled?.args??[]),'--no-sandbox','--enable-webgl','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
   const page=await browser.newPage({viewport:{width:1360,height:1050}});
   const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));
   await page.goto(base+(process.env.SANTA_FORMA_MODE==='1'?'/?layout=forma':''));

@@ -94,6 +94,12 @@ function updateUI():void {
   $<HTMLButtonElement>('[data-command="overview"]').disabled=!view;
   const log=$('#log'); log.replaceChildren(...history.slice(0,4).map(message=>{const li=document.createElement('li');li.textContent=message;return li;}));
 }
+function overview():void {
+  if(!view)return;
+  const host=$('#viewport');
+  const scale=Math.max(1,1.4/(host.clientWidth/host.clientHeight));
+  view.setCamera([46*scale,49*scale,48*scale],[0,0,0]);
+}
 function projectView():void {
   if(!world||!view)return;
   try{view.setFrame(frame(world,state));renderError=false;$('#viewport-error').hidden=true;}
@@ -120,7 +126,7 @@ root.addEventListener('click',event=>{
   switch(button.dataset.command){
     case 'make':case 'load':case 'deliver':run({type:button.dataset.command});break;
     case 'fly':run({type:'fly',destination:target});break;
-    case 'overview':view?.setCamera([40,43,42],[0,0,0]);break;
+    case 'overview':overview();break;
     case 'focus':{
       const [x,,z]=getStop(state.location).parking;view?.setCamera([x+10,11,z+12],[x,1,z]);break;
     }
@@ -137,6 +143,7 @@ root.addEventListener('click',event=>{
   }
 });
 window.addEventListener('storage',e=>{if(e.key===STORAGE_KEY){blocked=true;report('The mission changed in another tab. Reload before continuing.',true);updateUI();}});
+window.addEventListener('resize',()=>overview());
 window.addEventListener('pagehide',()=>view?.dispose(),{once:true});
 
 async function start():Promise<void>{
@@ -153,7 +160,7 @@ async function start():Promise<void>{
       world=await fromFormaInitial(await response.json(),authored);
       $('.engine').textContent='FormaRust layout · OI viewport';
     }else {world=authored;}
-    view=createViewport($('#viewport'),frame(world,state));view.setCamera([40,43,42],[0,0,0]);
+    view=createViewport($('#viewport'),frame(world,state));overview();
   }catch(error){
     renderError=true;const el=$('#viewport-error');el.hidden=false;el.textContent='Could not initialize the OI WebGL viewport. Enable hardware acceleration or try another browser.';console.error(error);
     if(!world)report(error instanceof Error?error.message:'World declaration failed validation. Mission cannot start.',true);

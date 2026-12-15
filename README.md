@@ -67,6 +67,8 @@ npm run test:browser
 SANTA_FORMA_MODE=1 npm run test:browser
 ```
 
+Linux CI uses the npm-pinned Chromium headless shell instead of a separate browser CDN/apt download. To use it locally on Linux, set `SANTA_BUNDLED_CHROMIUM=1` for the browser test.
+
 The browser smoke test plays the complete mission, checks reload persistence, exports the portable scene, and checks mobile overflow. It saves screenshots to `test-results/`.
 
 ## Scope and next milestones

@@ -7,6 +7,8 @@ permissions:
 jobs:
   browser-and-contract:
     runs-on: ubuntu-latest
+    env:
+      SANTA_BUNDLED_CHROMIUM: '1'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -30,7 +32,6 @@ jobs:
         env:
           FORMA_SERVICE_BIN: ${{ github.workspace }}/.contract/FormaRust/target/debug/forma-service
       - run: npm run build
-      - run: npx playwright install --with-deps chromium
       - run: npm run test:browser
       - name: Play from the validated FormaRust layout
         run: npm run test:browser
