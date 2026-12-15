@@ -13,9 +13,40 @@ try{
   const bundled=process.env.SANTA_BUNDLED_CHROMIUM==='1'?(await import('@sparticuz/chromium')).default:undefined;
   const executablePath=process.env.CHROMIUM_EXECUTABLE_PATH || (bundled?await bundled.executablePath():undefined);
   browser=await chromium.launch({headless:true,executablePath,args:[...(bundled?.args??[]),'--no-sandbox','--enable-webgl','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
-  const page=await browser.newPage({viewport:{width:1360,height:1050}});
+  // Default guided mode: use a fresh browser context and play the whole mission with its single action.
+  const demo=await browser.newPage({viewport:{width:1360,height:1050}});
+  const demoErrors:string[]=[];demo.on('pageerror',error=>demoErrors.push(error.message));
+  const query=process.env.SANTA_FORMA_MODE==='1'?'?layout=forma':'';
+  await demo.goto(base+'/'+query);await demo.locator('#viewport canvas').waitFor({state:'visible',timeout:30000});
+  await demo.locator('#demo-next:enabled').waitFor();
+  assert.equal(await demo.locator('.workshop.manual-only').isVisible(),false);
+  await demo.locator('[data-play-mode="detailed"]').click();assert.equal(await demo.locator('.workshop.manual-only').isVisible(),true);
+  await demo.locator('[data-play-mode="demo"]').click();assert.equal(await demo.locator('#guided-task').isVisible(),true);
+  await mkdir('test-results',{recursive:true});await demo.screenshot({path:'test-results/santa-guided-start.png',fullPage:true});
+  const expected=['Prepare gifts','Load sleigh','Deliver 2 gifts','Deliver 2 gifts','Deliver 2 gifts','Return & reload','Deliver 2 gifts','Deliver 2 gifts'];
+  for(const [i,label] of expected.entries()){
+    await demo.locator('#demo-next:enabled').waitFor({timeout:30000});
+    assert.equal(await demo.locator('#demo-next').innerText(),label);
+    await demo.locator('#demo-next').click();
+    await demo.locator('#demo-next:enabled').waitFor({timeout:30000});
+    if(i===0){
+      assert.equal(await demo.locator('#demo-next').innerText(),'Load sleigh');
+      await demo.screenshot({path:'test-results/santa-guided-ready.png',fullPage:true});
+      // Walking away is optional; the guided load action must recover without a manual return.
+      for(let n=0;n<4;n++)await demo.locator('[data-walk="west"]').click();
+    }
+    if(i===3){await demo.reload();await demo.locator('#demo-next:enabled').waitFor({timeout:30000});assert.match(await demo.locator('#delivered').innerText(),/^4\s*\/ 10$/);}
+  }
+  assert.match(await demo.locator('#demo-title').innerText(),/Christmas is saved!/);
+  assert.match(await demo.locator('#delivered').innerText(),/^10\s*\/ 10$/);
+  await demo.setViewportSize({width:390,height:844});await demo.screenshot({path:'test-results/santa-guided-mobile.png',fullPage:true});
+  assert.equal(await demo.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
+  assert.deepEqual(demoErrors,[]);
+  // Reuse the page for the single-process Linux headless shell; clear the completed save first.
+  await demo.evaluate(()=>localStorage.clear());
+  const page=demo;await page.setViewportSize({width:1360,height:1050});
   const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));
-  await page.goto(base+(process.env.SANTA_FORMA_MODE==='1'?'/?layout=forma':''));
+  await page.goto(base+'/?mode=detailed'+(process.env.SANTA_FORMA_MODE==='1'?'&layout=forma':''));
   await page.locator('#viewport canvas').waitFor({state:'visible',timeout:30000});
   await page.locator('[data-command="shift"]:enabled').waitFor();
   await mkdir('test-results',{recursive:true});
@@ -98,5 +129,5 @@ try{
   await page.screenshot({path:'test-results/santa-mobile.png',fullPage:true});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
   assert.deepEqual(errors,[]);
-  console.log('Browser smoke: WebGL viewport, three camera modes, drag look, proximity elf assignment and gift label, keyboard and button walking, addressed orders, full mission, reload, scene export, mobile layout passed.');
+  console.log('Browser smoke: eight-click guided demo, detailed mode, WebGL viewport, three camera modes, drag look, proximity elf assignment and gift label, keyboard and button walking, addressed orders, full mission, reload, scene export, mobile layout passed.');
 }finally{await browser?.close();proc.kill();}

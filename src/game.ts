@@ -10,7 +10,7 @@ export type GameState={
   priorities:Record<ElfRole,string>;
 };
 export type Direction='north'|'south'|'west'|'east';
-export type Action={type:'shift'}|{type:'load'}|{type:'fly';destination:string}|{type:'deliver'}|{type:'walk';direction:Direction;viewHeading?:number}|{type:'priority';role:ElfRole;priority:string;via?:'nearby'};
+export type Action={type:'shift'}|{type:'load'}|{type:'fly';destination:string}|{type:'deliver'}|{type:'walk';direction:Direction;viewHeading?:number}|{type:'priority';role:ElfRole;priority:string;via?:'nearby'}|{type:'demo-board'};
 export type Outcome={state:GameState;message:string;events:string[]};
 const statuses:GiftStatus[]=['unmade','making','made','packing','warehouse','sleigh','delivered'];
 export const priorityOptions=(role:ElfRole):{id:string;label:string}[]=>role==='receiver'
@@ -169,6 +169,14 @@ export function applyAction(before:GameState,action:Action):Outcome{
       const mid:Vec3=[(target[0]+s.player[0])/2,0,(target[2]+s.player[2])/2];
       if(!walkable(mid,s.location)||!walkable(target,s.location))throw new Error('Path blocked. Walk around the obstacle.');
       s.player=target;s.heading=heading;message='Santa walked through the village.';break;
+    }
+    case 'demo-board':{
+      // Explicit demo-only shortcut: skip the walk back to the fixed, validated dismount point.
+      // No cargo, time, production, or delivery state is created or modified here.
+      const stop=getStop(s.location);s.player=dismount(stop);
+      const facing=stop.id===WORKSHOP.id?WORKSHOP.position:porch(stop);
+      s.heading=normalizeHeading(Math.atan2(facing[0]-s.player[0],facing[2]-s.player[2])*180/Math.PI);
+      message='Demo shortcut: returned to the parked sleigh.';break;
     }
     case 'load':{
       if(!atBase||!nearSleigh(s))throw new Error('Return to the parked sleigh at the hub to load.');

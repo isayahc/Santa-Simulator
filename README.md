@@ -15,6 +15,16 @@ npm run dev
 
 Open the URL printed by Vite (normally `http://127.0.0.1:5173`).
 
+### Guided demo (default)
+
+The guided demo presents one recommended task at a time. A new mission can be completed in eight primary clicks: **Prepare gifts**, **Load sleigh**, three doorstep deliveries, **Return & reload**, and two more deliveries.
+
+Workshop waiting is compressed; boarding, flight, cargo loading and doorstep handoff use clearly labeled scripted shortcuts rather than physical handling. The same mission reducer still checks finite material stocks, recipes, elapsed time, sleigh capacity and matching fictional addresses. The gifts and deliveries are not invented by the shortcut. You can walk around, change camera, speak to elves and inspect labels between tasks; the guide resumes from your actual saved progress.
+
+### Detailed mode
+
+Switch to **Detailed** in the header (or open `/?mode=detailed`) to use the full individual logistics controls. Both modes share the same mission save.
+
 1. Set each elf's priority in **Elf crew**. Pip receives supplier pallets; Tinsel assembles wooden toys or teddy bears; Merry wraps and labels finished products.
 2. **Advance shift** by five simulated minutes, or use **Run workshop** to advance automatically (pause whenever you want). Priority changes take effect on the next feasible job, not mid-job.
 3. Switch between **Santa POV**, **Third person**, and **Management** (or press **C**). In character views, **WASD**, arrow keys and the on-screen pad move relative to the camera; drag the viewport or press **Q/R** to look around. The management view uses compass-relative movement, orbit dragging and scroll zoom.
@@ -32,6 +42,7 @@ The mission is saved in local storage after each accepted action. The supply-cha
 | --- | --- |
 | `src/scenario.ts` | Fixed scenario, stable entities, declarative station positions and gift orders |
 | `src/game.ts` | Single authoritative mission reducer: unique gift status, shipment receipts, elf jobs and priorities, Santa position, time, revision |
+| `src/demo.ts` | Pure guided task planner that composes validated mission actions; no independent simulation or inventory |
 | `src/persistence.ts` | Validated local save; no scene transforms or duplicate counters |
 | `src/world.ts` | Procedurally authored original low-poly assets, OI manifest and pure read-only state projection |
 | `src/camera.ts` | Pure Y-up camera orientation math; no game or scene authority |
@@ -73,7 +84,7 @@ SANTA_FORMA_MODE=1 npm run test:browser
 
 Linux CI uses the npm-pinned Chromium headless shell instead of a separate browser CDN/apt download. To use it locally on Linux, set `SANTA_BUNDLED_CHROMIUM=1` for the browser test.
 
-The browser smoke test switches all three cameras, looks around in first person, approaches an elf and assigns a priority, reads a nearby gift label, walks Santa, inspects the addressed order manifest, plays the complete mission, checks reload persistence, exports the portable scene, and checks mobile overflow. It saves screenshots to `test-results/`.
+The browser smoke test completes the eight-click guided demo, switches modes, recovers after optional walking, verifies save/reload and mobile layout, then switches all three cameras in detailed mode, looks around in first person, approaches an elf and assigns a priority, reads a nearby gift label, walks Santa, inspects the addressed order manifest, plays the complete mission, checks reload persistence, exports the portable scene, and checks mobile overflow. It saves screenshots to `test-results/`.
 
 ## Scope and next milestones
 
