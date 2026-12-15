@@ -1,5 +1,6 @@
 import { CAPACITY, getStop, HOUSES, ORDERS, SCENARIO_VERSION, START_MINUTES, STOPS, WORKSHOP, MATERIALS, ELVES, SHIPMENTS, RECIPES, PACK_RECIPE, emptyMaterials, dismount, porch, distance, walkable, WALK_STEP } from './scenario.ts';
 import { directionFromAngles, normalizeHeading } from './camera.ts';
+import { canTraverse } from './navigation.ts';
 import type { MaterialCounts, Material, ElfRole, Vec3 } from './scenario.ts';
 
 export type GiftStatus='unmade'|'making'|'made'|'packing'|'warehouse'|'sleigh'|'delivered';
@@ -165,9 +166,8 @@ export function applyAction(before:GameState,action:Action):Outcome{
         const vector=directionFromAngles(heading+offset);dx=vector[0];dz=vector[2];
       }
       const target:Vec3=[Math.round((s.player[0]+dx*WALK_STEP)*100)/100,0,Math.round((s.player[2]+dz*WALK_STEP)*100)/100];
-      // Check midpoint and endpoint to avoid tunnelling through narrow obstacles.
-      const mid:Vec3=[(target[0]+s.player[0])/2,0,(target[2]+s.player[2])/2];
-      if(!walkable(mid,s.location)||!walkable(target,s.location))throw new Error('Path blocked. Walk around the obstacle.');
+      // The complete swept step must stay outside the same obstacles used by route planning.
+      if(!canTraverse(s.player,target,s.location))throw new Error('Path blocked. Walk around the obstacle.');
       s.player=target;s.heading=heading;message='Santa walked through the village.';break;
     }
     case 'demo-board':{

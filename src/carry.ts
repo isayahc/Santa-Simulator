@@ -5,9 +5,10 @@ import type { ElfRole, Vec3 } from './scenario.ts';
 import { frame } from './world.ts';
 import type { World } from './world.ts';
 import { dist, walkTime, interpolate } from './motion.ts';
+import { findRoute, routeLength, routePoint, ELF_CLEARANCE } from './navigation.ts';
 
 type Instance=ViewportFrame['instances'][number];
-type Move={giftId:string;role:ElfRole;from:Vec3;to:Vec3;homeFrom:Vec3;homeTo:Vec3;start:number;duration:number;lane:number;loading:boolean;homeYaw:number;endYaw:number;phases:number[];route:Vec3[];pickYaw:number;dropYaw:number};
+type Move={giftId:string;role:ElfRole;from:Vec3;to:Vec3;homeFrom:Vec3;homeTo:Vec3;start:number;duration:number;lane:number;loading:boolean;homeYaw:number;endYaw:number;phases:number[];approach:Vec3[];route:Vec3[];returnRoute:Vec3[];pickYaw:number;dropYaw:number};
 export type CarryPlan={before:ViewportFrame;after:ViewportFrame;moves:Move[];duration:number;loading:boolean;kind:'shift'|'load'};
 const lerp=(a:number,b:number,t:number)=>a+(b-a)*t;
 const mix=(a:Vec3,b:Vec3,t:number):Vec3=>[lerp(a[0],b[0],t),lerp(a[1],b[1],t),lerp(a[2],b[2],t)];
@@ -37,15 +38,14 @@ export function planCarry(world:World,before:GameState,after:GameState,action:Ac
     const pickYaw=pickNear?180:0,dropYaw=dropNear?180:0;
     const pick=ground(from[0],loading?STATIONS.dispatch[2]+(pickNear?1:-1):STATIONS.packing[2]+.95);
     const drop=ground(to[0],loading?WORKSHOP.parking[2]+1.18+lane*.23:STATIONS.dispatch[2]+(dropNear?1:-1));
-    const pathLane=loading?5.18+lane*.23:1.15,bypass=STATIONS.dispatch[0]+1.33+lane*.15;
-    const route=loading&&!pickNear?[pick,ground(bypass,pick[2]),ground(bypass,pathLane),ground(drop[0],pathLane),drop]:
-      !loading&&dropNear?[pick,ground(bypass,pathLane),ground(bypass,drop[2]),drop]:
-      [pick,ground(pick[0],pathLane),ground(drop[0],pathLane),drop];
-    const length=route.slice(1).reduce((sum,p,j)=>sum+dist(p,route[j]),0);
-    const phases=[walkTime(dist(homeFrom,pick)),1100,walkTime(length),1500,walkTime(dist(drop,homeTo))];
+    // Recompute each leg from the actual start/end positions and the current parked sleigh.
+    const approach=findRoute(homeFrom,pick,WORKSHOP.id,ELF_CLEARANCE);
+    const route=findRoute(pick,drop,WORKSHOP.id,ELF_CLEARANCE);
+    const returnRoute=findRoute(drop,homeTo,WORKSHOP.id,ELF_CLEARANCE);
+    const phases=[walkTime(routeLength(approach)),1100,walkTime(routeLength(route)),1500,walkTime(routeLength(returnRoute))];
     const duration=phases.reduce((sum,d)=>sum+d,0),offset=previous??lane*350;
     ends.set(role,offset+duration);
-    return {giftId:o.id,role,from,to,homeFrom,homeTo,start:offset,duration,lane,loading,homeYaw,endYaw,phases,route,pickYaw,dropYaw};
+    return {giftId:o.id,role,from,to,homeFrom,homeTo,start:offset,duration,lane,loading,homeYaw,endYaw,phases,approach,route,returnRoute,pickYaw,dropYaw};
   });
   return {before:start,after:end,moves,loading,kind:loading?'load':'shift',duration:Math.max(...moves.map(m=>m.start+m.duration))};
 }
@@ -54,24 +54,17 @@ function ground(x:number,z:number):Vec3{return [x,0,z];}
 function carryPose(m:Move,t:number):{elf:Vec3;yaw:number;gift:Vec3;grasp:number;stride:number}{
   const {route,pickYaw,dropYaw,phases}=m;
   const pick=route[0],drop=route[route.length-1];
-  const total=route.slice(1).reduce((sum,p,i)=>sum+dist(p,route[i]),0);
-  const waypoint=(q:number):Vec3=>{
-    let remaining=q*total;
-    for(let i=1;i<route.length;i++){
-      const a=route[i-1],b=route[i],length=dist(a,b);
-      if(length>0&&remaining<=length)return mix(a,b,Math.max(0,remaining/length));
-      remaining-=length;
-    }
-    return drop;
-  };
+  const total=routeLength(route);
+  const waypoint=(q:number)=>routePoint(route,q);
   const step=(d:number,q:number)=>Math.sin(d*2*Math.PI/.7)*Math.min(1,q*10,(1-q)*10);
-  const walking=(a:Vec3,b:Vec3,fromYaw:number,toYaw:number,q:number,gift:Vec3)=>{
-    const x=smooth(q),p=mix(a,b,x),d=heading(a,b);
+  const walking=(path:Vec3[],fromYaw:number,toYaw:number,q:number,gift:Vec3)=>{
+    const x=smooth(q),p=routePoint(path,x),length=routeLength(path),look=Math.min(.1,.35/Math.max(length,.1));
+    const d=heading(routePoint(path,Math.max(0,x-look)),routePoint(path,Math.min(1,x+look)));
     const yaw=turn(turn(fromYaw,d,smooth(q/.25)),toYaw,smooth((q-.75)/.25));
-    return {elf:p,yaw,gift,grasp:0,stride:step(dist(a,p),q)};
+    return {elf:p,yaw,gift,grasp:0,stride:step(length*x,q)};
   };
   let time=t*m.duration;
-  if(time<phases[0])return walking(m.homeFrom,pick,m.homeYaw,pickYaw,time/phases[0],m.from);
+  if(time<phases[0])return walking(m.approach,m.homeYaw,pickYaw,time/phases[0],m.from);
   time-=phases[0];
   if(time<phases[1]){
     const q=time/phases[1];
@@ -90,7 +83,7 @@ function carryPose(m:Move,t:number):{elf:Vec3;yaw:number;gift:Vec3;grasp:number;
     return {elf:drop,yaw:dropYaw,gift,grasp:1-smooth((raw-.8)/.2),stride:0};
   }
   time-=phases[3];
-  return walking(drop,m.homeTo,dropYaw,m.endYaw,Math.min(1,time/phases[4]),m.to);
+  return walking(m.returnRoute,dropYaw,m.endYaw,Math.min(1,time/phases[4]),m.to);
 }
 /** Pose only the pre-existing elf's mittens and boots through the public OI part-pose contract. */
 function poseElf(instance:Instance,pose:ReturnType<typeof carryPose>):Instance{

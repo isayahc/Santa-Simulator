@@ -38,6 +38,29 @@ try{
   await demo.waitForTimeout(1800);
   assert.equal(await revision(),motionRevision);
   assert.equal(await demo.locator('#viewport[data-carrying=dispatch]').count(),1);
+  // Real-speed overlap: Santa moves with keyboard and touch/button controls while
+  // the same warehouse clip keeps playing, without starting a second logistics action.
+  const readState=()=>demo.evaluate(()=>JSON.parse(localStorage.getItem('santa-simulator:christmas-eve-2')!));
+  const originState=await readState();
+  assert.equal(await demo.locator('[data-walk="south"]').isEnabled(),true);
+  await demo.keyboard.down('s');
+  await demo.locator('#viewport[data-walking]').waitFor();
+  await demo.waitForFunction(z=>JSON.parse(localStorage.getItem('santa-simulator:christmas-eve-2')!).player[2]>=z+1.59,originState.player[2],{timeout:15000});
+  await demo.keyboard.up('s');
+  await demo.locator('#viewport[data-walking]').waitFor({state:'detached',timeout:15000});
+  assert.equal(await demo.locator('#viewport[data-carrying=dispatch]').count(),1);
+  assert.equal(await demo.locator('#resume-travel').isVisible(),true);
+  const moved=await readState();assert.deepEqual(moved.gifts,originState.gifts);assert.equal(moved.minutes,originState.minutes);
+  // The onscreen walk pad also works during the carry, including Santa POV.
+  await demo.locator('[data-camera="first"]').click();
+  await demo.locator('[data-walk="south"]').click();
+  await demo.locator('#viewport[data-walking]').waitFor();
+  assert.equal(await demo.locator('#viewport[data-carrying=dispatch]').count(),1);
+  await demo.locator('#viewport[data-walking]').waitFor({state:'detached',timeout:15000});
+  assert.ok((await readState()).player[2]<moved.player[2]);
+  await demo.locator('[data-camera="workshop"]').click();
+  await demo.locator('#resume-travel').click();
+  assert.equal(await demo.locator('#resume-travel').isVisible(),false);
   await demo.locator('#idle-pause').click();
   assert.equal(await demo.locator('#viewport[data-carrying=dispatch]').count(),1);
   await demo.waitForTimeout(400);
@@ -197,5 +220,5 @@ try{
   await page.screenshot({path:'test-results/santa-mobile.png',fullPage:true});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
   assert.deepEqual(errors,[]);
-  console.log('Browser smoke: autonomous idle mission, pause/resume, speed, persistent settings, eight-click guided demo, native and fallback fullscreen, detailed mode, WebGL viewport, four camera modes, drag look, proximity elf assignment and gift label, keyboard and button walking, addressed orders, full mission, reload, scene export, mobile layout passed.');
+  console.log('Browser smoke: simultaneous normal-speed walking and elf carrying, autonomous idle mission, pause/resume, speed, persistent settings, eight-click guided demo, native and fallback fullscreen, detailed mode, WebGL viewport, four camera modes, drag look, proximity elf assignment and gift label, keyboard and button walking, addressed orders, full mission, reload, scene export, mobile layout passed.');
 }finally{await browser?.close();proc.kill();}

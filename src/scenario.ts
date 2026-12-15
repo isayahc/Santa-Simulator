@@ -84,10 +84,13 @@ const fixed:Footprint[]=[
   ...TREE_LOCATIONS.map(([x,z])=>({center:[x,0,z] as Vec3,width:1.9,depth:1.9})),
   {center:[-4,0,2],width:2.1,depth:2.1},...HUB_OBSTACLES,
 ];
-/** Discrete XZ navigation with conservative clearances, not a physical collision engine. */
-export function walkable(p:Vec3,location:string):boolean{
-  if(p.length!==3||p.some(x=>!Number.isFinite(x))||p[1]!==0||Math.abs(p[0])>25||Math.abs(p[2])>20)return false;
+/** Fixed geometry and the currently parked sleigh, shared by navigation and reducer validation. */
+export function walkObstacles(location:string):Footprint[]{
   const park=getStop(location).parking;
-  const obstacles=[...fixed,{center:[park[0]+1.1,0,park[2]] as Vec3,width:5.3,depth:1.55}];
-  return !obstacles.some(o=>Math.abs(p[0]-o.center[0])<(o.width/2+.32)&&Math.abs(p[2]-o.center[2])<(o.depth/2+.32));
+  return [...fixed,{center:[park[0]+1.1,0,park[2]],width:5.3,depth:1.55}];
+}
+/** Discrete XZ navigation with conservative clearances, not a physical collision engine. */
+export function walkable(p:Vec3,location:string,clearance=.32):boolean{
+  if(p.length!==3||p.some(x=>!Number.isFinite(x))||p[1]!==0||Math.abs(p[0])>25||Math.abs(p[2])>20)return false;
+  return !walkObstacles(location).some(o=>Math.abs(p[0]-o.center[0])<(o.width/2+clearance)&&Math.abs(p[2]-o.center[2])<(o.depth/2+clearance));
 }
