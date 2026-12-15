@@ -16,12 +16,14 @@ import { nextDemoTask } from './demo.ts';
 import type { DemoTask } from './demo.ts';
 import { planCarry, carryFrame } from './carry.ts';
 import type { CarryPlan } from './carry.ts';
+import { nextIdleStep, preparedCount, idleDelay } from './idle.ts';
+import type { IdleSpeed } from './idle.ts';
 
 const root=document.querySelector<HTMLElement>('#app')!;
 root.innerHTML=`
   <header class="topbar">
     <div class="brand"><span class="brand-icon">✦</span><div><h1>Santa Simulator</h1><p>Christmas Eve • Supply chain operations</p></div></div>
-    <div class="header-right"><div class="play-mode" role="group" aria-label="Play mode"><button data-play-mode="demo" class="quiet" aria-pressed="true">Guided demo</button><button data-play-mode="detailed" class="quiet" aria-pressed="false">Detailed</button></div><button data-command="reset" class="quiet">New mission</button></div>
+    <div class="header-right"><div class="play-mode" role="group" aria-label="Play mode"><button data-play-mode="idle" class="quiet" aria-pressed="true">Idle</button><button data-play-mode="demo" class="quiet" aria-pressed="false">Guided</button><button data-play-mode="detailed" class="quiet" aria-pressed="false">Detailed</button></div><button data-command="reset" class="quiet">New mission</button></div>
   </header>
   <section class="stats" aria-label="Mission status">
     <div><span>Presents delivered</span><strong id="delivered">0 <small>/ 10</small></strong><div class="meter"><i id="progress"></i></div></div>
@@ -31,7 +33,8 @@ root.innerHTML=`
   </section>
   <section class="card demo-task" id="guided-task" aria-label="Next objective">
     <div class="demo-progress" aria-label="Mission objectives"><span data-stage="prepare">1 · Prepare</span><span data-stage="load">2 · Load</span><span data-stage="deliver">3 · Deliver</span><span class="demo-tag">Guided demo</span></div>
-    <div class="demo-task-body"><div><h2 id="demo-title">Ask the elves to prepare the gifts</h2><p id="demo-detail">Fast-forward the workshop; then deliver each household's gifts.</p></div><button class="primary" data-command="demo-next" id="demo-next" disabled>Prepare gifts</button></div>
+    <div class="demo-task-body"><div><h2 id="demo-title">Ask the elves to prepare the gifts</h2><p id="demo-detail">Fast-forward the workshop; then deliver each household's gifts.</p></div><button class="primary" data-command="demo-next" id="demo-next" disabled>Prepare gifts</button><div id="idle-controls" hidden><div class="idle-speed" role="group" aria-label="Work speed" title="Boost the work pace; animations remain visible"><button class="quiet" data-idle-speed="1" aria-pressed="true">1×</button><button class="quiet" data-idle-speed="2" aria-pressed="false">2×</button><button class="quiet" data-idle-speed="4" aria-pressed="false">4×</button></div><button class="secondary" data-command="idle-pause" id="idle-pause" disabled>Pause</button></div></div>
+    <div id="idle-pipeline" hidden aria-label="Gift production progress"><div><span>Gifts prepared</span><strong id="idle-prepared">0 / 10</strong><div class="meter"><i id="idle-meter"></i></div></div><div><span>In production</span><strong id="idle-producing">0</strong></div><div><span>Ready to load</span><strong id="idle-ready">0</strong></div><div><span>Automation</span><strong id="idle-status">Running</strong></div></div>
     <p id="demo-feedback" role="status" aria-live="polite">Scripted shortcuts skip waiting, boarding and doorstep handling. You can still explore the town.</p>
   </section>
   <section class="card workshop manual-only">
@@ -83,9 +86,19 @@ root.innerHTML=`
 const $=<T extends HTMLElement=HTMLElement>(s:string):T=>root.querySelector<T>(s)!;
 let state=initialState(), target=HOUSES[0].id, world:World|undefined, view:Viewport|undefined;
 let blocked=false, renderError=false;
-let playMode:'demo'|'detailed'=new URLSearchParams(location.search).get('mode')==='detailed'?'detailed':'demo';
+type PlayMode='idle'|'demo'|'detailed';
+const requestedMode=new URLSearchParams(location.search).get('mode');
+let playMode:PlayMode=requestedMode==='detailed'?'detailed':requestedMode==='guided'||requestedMode==='demo'?'demo':'idle';
+const IDLE_PREFS_KEY='santa-simulator:idle-preferences';
+let idleSpeed:IdleSpeed=1,idlePaused=false,idleTimer:ReturnType<typeof setTimeout>|undefined;
+try{
+  const prefs=JSON.parse(localStorage.getItem(IDLE_PREFS_KEY)??'{}');
+  if([1,2,4].includes(prefs?.speed))idleSpeed=prefs.speed;
+  idlePaused=prefs?.paused===true;
+}catch{/* UI preferences are optional; mission storage has its own validation. */}
+
 let activeDemo:DemoTask|undefined;
-let carrying:{plan:CarryPlan;start:number;sample:number;painted:number;raf:number;resolve:()=>void}|undefined;
+let carrying:{plan:CarryPlan;start:number;sample:number;painted:number;rate:number;raf:number;resolve:()=>void}|undefined;
 let carryFinished:Promise<void>=Promise.resolve();
 let actionShot:'prepare'|'load'|undefined,manualCamera=false;
 let demoGeneration=0;
@@ -117,9 +130,9 @@ function updateUI():void {
   $('#player-position').textContent=`Santa: ${state.player[0].toFixed(1)}, ${state.player[2].toFixed(1)} m · ${nearSleigh(state)?'Near sleigh':'Walking'}`;
   $('#scene-status').textContent=renderError?'3D viewport unavailable':missionPhase==='won'?'Christmas is saved!':missionPhase==='lost'?'Mission ended — not enough time':`${START_MINUTES-state.minutes} simulated minutes elapsed`;
   $('#route-count').textContent=`${completedHouses(state)} / ${HOUSES.length}`;
-  const guided=playMode==='demo';
+  const guided=playMode!=='detailed',idle=playMode==='idle';
   $('#route-title').textContent=guided?'Delivery checklist':'Delivery route';
-  $('#route-subtitle').textContent=guided?'Santa selects the next loaded address.':'Choose your next destination';
+  $('#route-subtitle').textContent=guided?(idle?'Santa automatically visits the next loaded address.':'Santa selects the next loaded address.'):'Choose your next destination';
   $('#route-list').innerHTML=(guided?HOUSES:STOPS).map(s=>{
     const current=s.id===state.location, base=s.id===WORKSHOP.id, done=base?false:forHouse(state,s.id,'delivered')===2;
     const loaded=base?0:forHouse(state,s.id,'sleigh');
@@ -158,20 +171,67 @@ function updateUI():void {
   root.querySelectorAll<HTMLButtonElement>('[data-camera]').forEach(b=>{b.disabled=!view;b.setAttribute('aria-pressed',String(b.dataset.camera===cameraMode));});
   root.querySelectorAll<HTMLButtonElement>('[data-play-mode]').forEach(b=>{b.disabled=!!activeDemo||!!carrying;b.setAttribute('aria-pressed',String(b.dataset.playMode===playMode));});
   $<HTMLButtonElement>('[data-command="reset"]').disabled=!!activeDemo||!!carrying;
-  if(guided){
+  $('#idle-pipeline').hidden=!idle;
+  $('#idle-controls').hidden=!idle;
+  const next=$<HTMLButtonElement>('#demo-next');
+  if(idle){
+    const step=nextIdleStep(state),prepared=preparedCount(state);
+    const terminal=!step.action;
+    $('#demo-title').textContent=terminal?step.title:idlePaused?'Automation paused':carrying?(carrying.plan.loading?'Elves are loading the sleigh':'Merry is moving wrapped gifts'):step.title;
+    $('#demo-detail').textContent=terminal?step.detail:idlePaused?'Resume whenever you are ready. Your mission is saved.':step.detail;
+    $('#idle-prepared').textContent=`${prepared} / ${ORDERS.length}`;
+    $('#idle-meter').style.width=`${prepared/ORDERS.length*100}%`;
+    $('#idle-producing').textContent=String(count(state,'making')+count(state,'made')+count(state,'packing'));
+    $('#idle-ready').textContent=String(count(state,'warehouse'));
+    $('#idle-status').textContent=blocked?'Reload needed':terminal?'Finished':idlePaused?'Paused':!ready()?'Starting':interaction?'Talking':`Running · ${idleSpeed}×`;
+    const pause=$<HTMLButtonElement>('#idle-pause');
+    pause.textContent=idlePaused?'Resume':'Pause';pause.disabled=!ready()||terminal;
+    pause.setAttribute('aria-pressed',String(idlePaused));
+    root.querySelectorAll<HTMLButtonElement>('[data-idle-speed]').forEach(b=>{
+      b.setAttribute('aria-pressed',String(Number(b.dataset.idleSpeed)===idleSpeed));b.disabled=terminal;
+    });
+    $('#idle-controls').hidden=terminal;
+    next.hidden=!terminal;next.textContent='Play again';next.disabled=!controlsReady();
+  }else if(guided){
     const task=activeDemo??nextDemoTask(state);
     $('#demo-title').textContent=task.title;$('#demo-detail').textContent=task.detail;
-    const next=$<HTMLButtonElement>('#demo-next');
-    next.textContent=activeDemo?'Working…':task.button;next.disabled=!controlsReady();
+    next.hidden=false;next.textContent=activeDemo?'Working…':task.button;next.disabled=!controlsReady();
     for(const stage of ['prepare','load','deliver'] as const){
       const node=$(`[data-stage="${stage}"]`);
-      const prepared=count(state,'warehouse')+cargo+delivered===ORDERS.length;
+      const prepared=preparedCount(state)===ORDERS.length;
       node.classList.toggle('complete',stage==='prepare'?prepared:stage==='load'?cargo>0||delivered>0:missionPhase==='won');
       node.classList.toggle('active',task.kind===stage);
     }
   }
   updateInteraction();
   const log=$('#log'); log.replaceChildren(...history.slice(0,4).map(message=>{const li=document.createElement('li');li.textContent=message;return li;}));
+  scheduleIdle();
+}
+function saveIdlePrefs():void{
+  try{localStorage.setItem(IDLE_PREFS_KEY,JSON.stringify({speed:idleSpeed,paused:idlePaused}));}catch{/* Optional preference only. */}
+}
+function stopIdleTimer():void{if(idleTimer!==undefined)clearTimeout(idleTimer);idleTimer=undefined;}
+function idleCanRun():boolean{return playMode==='idle'&&ready()&&!idlePaused&&!activeDemo&&!carrying&&!interaction&&!document.hidden;}
+/** A single foreground scheduler waits between validated commands; no wall-clock catch-up or duplicate reducer. */
+function scheduleIdle():void{
+  if(!idleCanRun()){stopIdleTimer();return;}
+  if(idleTimer!==undefined)return;
+  const step=nextIdleStep(state);if(!step.action)return;
+  idleTimer=setTimeout(()=>{
+    idleTimer=undefined;if(!idleCanRun())return;
+    const current=nextIdleStep(state);if(!current.action){updateUI();return;}
+    if(!run(current.action)){idlePaused=true;saveIdlePrefs();updateUI();}
+  },idleDelay(step,idleSpeed));
+}
+function setIdleSpeed(speed:IdleSpeed):void{
+  idleSpeed=speed;saveIdlePrefs();stopIdleTimer();updateUI();
+}
+function toggleIdlePause():void{
+  if(playMode!=='idle'||!ready()||!nextIdleStep(state).action)return;
+  idlePaused=!idlePaused;saveIdlePrefs();stopIdleTimer();
+  if(idlePaused&&carrying)endCarry();
+  report(idlePaused?'Automation paused. Resume when ready.':'Automation resumed.');
+  updateUI();
 }
 function stopAuto():void {if(autoTimer)clearInterval(autoTimer);autoTimer=undefined;}
 function updateInteraction():void{
@@ -189,7 +249,7 @@ function updateInteraction():void{
   }else if(interaction?.kind==='gift'&&nearestGift?.id!==interaction.id)closeInteraction();
 }
 function closeInteraction():void{
-  interaction=undefined;$('#interaction-panel').hidden=true;$('#interaction-result').textContent='';
+  interaction=undefined;$('#interaction-panel').hidden=true;$('#interaction-result').textContent='';scheduleIdle();if(playMode==='idle'&&!idlePaused&&ready()&&nextIdleStep(state).action)$('#idle-status').textContent=`Running · ${idleSpeed}×`;
 }
 function openElf():void{
   if(interaction?.kind==='elf'){closeInteraction();return;}
@@ -205,7 +265,7 @@ function openElf():void{
   const select=$<HTMLSelectElement>('#local-priority');
   select.replaceChildren(...priorityOptions(elf.role).map(option=>new Option(option.label,option.id)));
   select.value=state.priorities[elf.role];
-  $('#interaction-result').textContent='';$('#elf-interaction').hidden=false;$('#gift-interaction').hidden=true;$('#interaction-panel').hidden=false;
+  $('#interaction-result').textContent='';$('#elf-interaction').hidden=false;$('#gift-interaction').hidden=true;$('#interaction-panel').hidden=false;scheduleIdle();if(playMode==='idle'&&!idlePaused)$('#idle-status').textContent='Talking';
 }
 function openGift():void{
   if(interaction?.kind==='gift'){closeInteraction();return;}
@@ -213,7 +273,7 @@ function openGift():void{
   const gift=nearestGift;interaction={kind:'gift',id:gift.id};$('#interaction-title').textContent='Gift label';
   $('#interaction-detail').textContent=gift.id;
   $('#gift-recipient').textContent=gift.recipient;$('#gift-address').textContent=gift.address;$('#gift-contents').textContent=gift.name;
-  $('#interaction-result').textContent='';$('#elf-interaction').hidden=true;$('#gift-interaction').hidden=false;$('#interaction-panel').hidden=false;
+  $('#interaction-result').textContent='';$('#elf-interaction').hidden=true;$('#gift-interaction').hidden=false;$('#interaction-panel').hidden=false;scheduleIdle();if(playMode==='idle'&&!idlePaused)$('#idle-status').textContent='Talking';
 }
 function updateCamera():void {
   if(!view)return;
@@ -276,7 +336,7 @@ function returnCamera():void{
   actionShot=undefined;$('#camera-label').textContent={first:'Santa POV',third:'Third person',overview:'Management'}[cameraMode];updateCamera();
 }
 function chooseManualCamera():void{
-  if(activeDemo)manualCamera=true;
+  if(activeDemo||playMode==='idle')manualCamera=true;
   if(actionShot)returnCamera();
 }
 function switchCamera(mode:CameraMode):void{
@@ -293,7 +353,7 @@ function switchCamera(mode:CameraMode):void{
   projectView();updateCamera();updateUI();
 }
 function walk(direction:Direction):void{
-  run(cameraMode==='overview'?{type:'walk',direction}:{type:'walk',direction,viewHeading:yaw});
+  chooseManualCamera();run(cameraMode==='overview'?{type:'walk',direction}:{type:'walk',direction,viewHeading:yaw});
 }
 function projectView():void {
   if(!world||!view)return;
@@ -313,17 +373,17 @@ function beginCarry(plan:CarryPlan):void{
   if(!view||renderError||document.hidden||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
   const toast=$('#demo-toast');toast.hidden=false;
   toast.textContent=plan.loading?'Elves are picking up and loading gifts':'Merry is carrying wrapped gifts to dispatch';
-  if(activeDemo&&!manualCamera&&cameraMode==='third'){
+  if((activeDemo||playMode==='idle')&&!manualCamera&&cameraMode==='third'){
     actionShot=plan.loading?'load':'prepare';$('#camera-label').textContent='Workshop close-up';updateCamera();
   }
   carryFinished=new Promise<void>(resolve=>{
     const now=performance.now();
-    carrying={plan,start:now,sample:0,painted:now,raf:0,resolve};
+    carrying={plan,start:now,sample:0,painted:now,rate:playMode==='idle'?Math.min(idleSpeed,2):1,raf:0,resolve};
     $('#viewport').dataset.carrying=plan.loading?'loading':'dispatch';
     const tick=(time:number)=>{
       const clip=carrying;if(!clip)return;
-      if(time-clip.start>=plan.duration||renderError||document.hidden){endCarry();return;}
-      if(time-clip.painted>=120){clip.painted=time;clip.sample=time-clip.start;projectView();}
+      if((time-clip.start)*clip.rate>=plan.duration||renderError||document.hidden){endCarry();return;}
+      if(time-clip.painted>=120){clip.painted=time;clip.sample=(time-clip.start)*clip.rate;projectView();}
       if(carrying===clip)clip.raf=requestAnimationFrame(tick);
     };
     carrying.raf=requestAnimationFrame(tick);
@@ -337,7 +397,7 @@ function run(action:Action):boolean {
     const before=state;const result=applyAction(before,action);
     save(localStorage,result.state);state=result.state;
     if(action.type==='demo-board'){yaw=state.heading;pitch=0;closeInteraction();}
-    if(action.type==='fly'){yaw=state.heading;pitch=0;closeInteraction();target=state.location===WORKSHOP.id?HOUSES.find(h=>forHouse(state,h.id,'delivered')<2)?.id??HOUSES[0].id:WORKSHOP.id;}
+    if(action.type==='fly'){yaw=state.heading;pitch=0;if(actionShot)returnCamera();closeInteraction();target=state.location===WORKSHOP.id?HOUSES.find(h=>forHouse(state,h.id,'delivered')<2)?.id??HOUSES[0].id:WORKSHOP.id;}
     const status=phase(state);
     const message=status==='won'?'All presents delivered. Merry Christmas!':status==='lost'?'Not enough time to finish the mission. Start a new mission to try again.':result.message;
     if(action.type!=='walk'){history.unshift(result.message,...result.events.slice().reverse());history.splice(12);report(message);}else if($('#message').classList.contains('error'))report('Walking through Snowbell Village.');
@@ -380,14 +440,15 @@ async function runDemo():Promise<void>{
     $('#demo-toast').hidden=true;if(generation===demoGeneration){activeDemo=undefined;if(actionShot)returnCamera();updateUI();}
   }
 }
-function setPlayMode(mode:'demo'|'detailed'):void{
+function setPlayMode(mode:PlayMode):void{
   if(activeDemo||carrying)return;
-  stopAuto();playMode=mode;root.dataset.playMode=mode;closeInteraction();updateUI();
-  report(mode==='demo'?'Follow the next objective. Scripted shortcuts skip waiting and repetitive handling.':'Detailed controls: prioritize, advance shifts, load, select destinations and deliver.');
+  stopIdleTimer();stopAuto();playMode=mode;root.dataset.playMode=mode;if(mode==='idle'){idlePaused=false;saveIdlePrefs();}manualCamera=false;
+  if(actionShot)returnCamera();closeInteraction();updateUI();
+  report(mode==='idle'?'Elves and Santa work automatically. Boost the pace or pause anytime.':mode==='demo'?'Follow the next objective. Scripted shortcuts skip waiting and repetitive handling.':'Detailed controls: prioritize, advance shifts, load, select destinations and deliver.');
 }
 function resetMission():void{
   if(!confirm('Start a new Christmas Eve mission? This will replace the local save.'))return;
-  try{stopAuto();const next=initialState();save(localStorage,next);state=next;yaw=state.heading;pitch=0;closeInteraction();target=HOUSES[0].id;blocked=false;history.length=0;report('New mission started. Ask the elves to prepare gifts.');$('#save-status').textContent='Mission saved locally';projectView();updateCamera();updateUI();}
+  try{stopIdleTimer();stopAuto();idlePaused=false;saveIdlePrefs();manualCamera=false;const next=initialState();save(localStorage,next);state=next;yaw=state.heading;pitch=0;closeInteraction();target=HOUSES[0].id;blocked=false;history.length=0;report(playMode==='idle'?'New mission started. Automation is running.':'New mission started. Ask the elves to prepare gifts.');$('#save-status').textContent='Mission saved locally';projectView();updateCamera();updateUI();}
   catch(error){report('Could not reset the local save.',true);console.error(error);}
 }
 root.addEventListener('click',event=>{
@@ -395,12 +456,14 @@ root.addEventListener('click',event=>{
   if(!button||button.disabled)return;
   if(button.dataset.camera){switchCamera(button.dataset.camera as CameraMode);return;}
   if(button.dataset.command==='fullscreen'){void toggleFullscreen();return;}
+  if(button.dataset.command==='idle-pause'){toggleIdlePause();return;}
+  if(button.dataset.idleSpeed){setIdleSpeed(Number(button.dataset.idleSpeed) as IdleSpeed);return;}
   if(activeDemo||carrying)return;
-  if(button.dataset.playMode){setPlayMode(button.dataset.playMode as 'demo'|'detailed');return;}
+  if(button.dataset.playMode){setPlayMode(button.dataset.playMode as PlayMode);return;}
   if(button.dataset.walk){walk(button.dataset.walk as Direction);return;}
   if(button.dataset.target){target=button.dataset.target;updateUI();return;}
   switch(button.dataset.command){
-    case 'demo-next':void runDemo();break;
+    case 'demo-next':if(playMode==='idle')resetMission();else void runDemo();break;
     case 'shift':case 'load':case 'deliver':run({type:button.dataset.command});break;
     case 'fly':run({type:'fly',destination:target});break;
     case 'auto':if(autoTimer)stopAuto();else autoTimer=setInterval(()=>{if(!document.hidden&&!carrying)run({type:'shift'});},1300);updateUI();break;
@@ -450,10 +513,10 @@ window.addEventListener('keydown',event=>{
   const direction=keys[key];if(!direction)return;event.preventDefault();
   if(event.repeat&&performance.now()-lastWalk<150)return;lastWalk=performance.now();walk(direction);
 });
-window.addEventListener('storage',e=>{if(e.key===STORAGE_KEY){stopAuto();demoGeneration++;activeDemo=undefined;blocked=true;endCarry();if(actionShot)returnCamera();report('The mission changed in another tab. Reload before continuing.',true);updateUI();}});
-document.addEventListener('visibilitychange',()=>{if(document.hidden)endCarry();});
+window.addEventListener('storage',e=>{if(e.key===STORAGE_KEY){stopIdleTimer();stopAuto();demoGeneration++;activeDemo=undefined;blocked=true;endCarry();if(actionShot)returnCamera();report('The mission changed in another tab. Reload before continuing.',true);updateUI();}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){stopIdleTimer();endCarry();}else scheduleIdle();});
 window.addEventListener('resize',()=>updateCamera());
-window.addEventListener('pagehide',()=>{stopAuto();demoGeneration++;endCarry(false);if(cameraRAF)cancelAnimationFrame(cameraRAF);view?.dispose();},{once:true});
+window.addEventListener('pagehide',()=>{stopIdleTimer();stopAuto();demoGeneration++;endCarry(false);if(cameraRAF)cancelAnimationFrame(cameraRAF);view?.dispose();},{once:true});
 
 async function start():Promise<void>{
   updateUI();
@@ -469,7 +532,11 @@ async function start():Promise<void>{
       world=await fromFormaInitial(await response.json(),authored);
       $('.engine').textContent='FormaRust layout · OI viewport';
     }else {world=authored;}
-    yaw=state.heading;pitch=0;view=createViewport($('#viewport'),frame(world,state,cameraMode==='first'));updateCamera();
+    yaw=state.heading;pitch=0;
+    if(playMode==='idle'&&state.location===WORKSHOP.id&&phase(state)==='playing'){
+      actionShot='prepare';$('#camera-label').textContent='Workshop close-up';
+    }
+    view=createViewport($('#viewport'),frame(world,state,cameraMode==='first'));updateCamera();
   }catch(error){
     renderError=true;const el=$('#viewport-error');el.hidden=false;el.textContent='Could not initialize the OI WebGL viewport. Enable hardware acceleration or try another browser.';console.error(error);
     if(!world)report(error instanceof Error?error.message:'World declaration failed validation. Mission cannot start.',true);
@@ -477,5 +544,6 @@ async function start():Promise<void>{
   if(renderError)$('#scene-status').textContent='3D viewport unavailable';
   updateUI();
   if(phase(state)==='won')report('All presents delivered. Merry Christmas!');
+  else if(playMode==='idle'&&!blocked)report(idlePaused?'Automation is paused. Resume when ready.':'Elves and Santa are working automatically. Increase the speed or pause whenever you like.');
 }
 void start();
