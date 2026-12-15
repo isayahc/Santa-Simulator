@@ -3,6 +3,7 @@ import type { Action, GameState } from './game.ts';
 import type { Vec3 } from './scenario.ts';
 import type { World } from './world.ts';
 import { frame } from './world.ts';
+import { findRoute, routeLength, routePoint } from './navigation.ts';
 
 /** Presentation speeds in metres/second. Never change the logistics clock. */
 export const WALK_SPEED=1.0;
@@ -13,7 +14,7 @@ export const dist=(a:Vec3,b:Vec3)=>Math.hypot(...a.map((v,i)=>v-b[i]));
 export const turn=(a:number,b:number,q:number)=>a+(((b-a+540)%360)-180)*q;
 export const walkTime=(distance:number)=>Math.max(400,1500*distance/WALK_SPEED);
 type Instance=ViewportFrame['instances'][number];
-export type MotionPlan={before:ViewportFrame;after:ViewportFrame;duration:number;kind:Action['type'];loading?:boolean;flight?:{depart:number;travel:number;arrive:number;from:Vec3;to:Vec3;seatFrom:Vec3;seatTo:Vec3;cargoIds:string[]}};
+export type MotionPlan={before:ViewportFrame;after:ViewportFrame;duration:number;kind:Action['type'];loading?:boolean;playerRoute?:Vec3[];flight?:{depart:number;travel:number;arrive:number;from:Vec3;to:Vec3;seatFrom:Vec3;seatTo:Vec3;cargoIds:string[]}};
 const find=(f:ViewportFrame,id:string)=>f.instances.find(i=>i.id===id)!;
 export const hidePlayer=(f:ViewportFrame,hide:boolean):ViewportFrame=>hide?{...f,instances:f.instances.map(i=>i.id==='santa-player'?{...i,pose:{...i.pose,visible:false}}:i)}:f;
 
@@ -63,13 +64,19 @@ export function planMotion(world:World,before:GameState,after:GameState,action:A
     const travel=Math.max(2000,1500*dist(from,to)/FLIGHT_SPEED);
     return {before:a,after:b,duration:depart+travel+arrive,kind:'fly',flight:{depart,travel,arrive,from,to,seatFrom,seatTo,cargoIds:Object.keys(before.gifts).filter(id=>before.gifts[id]==='sleigh'&&after.gifts[id]==='sleigh')}};
   }
-  return duration?{before:a,after:b,duration,kind:action.type}:undefined;
+  const playerRoute=action.type==='demo-board'?findRoute(before.player,after.player,before.location):undefined;
+  if(playerRoute)duration=Math.max(duration,walkTime(routeLength(playerRoute)));
+  return duration?{before:a,after:b,duration,kind:action.type,playerRoute}:undefined;
 }
 /** Smooth boarding, flight, landing, and dismount; cargo remains attached to the same sleigh. */
 export function motionFrame(plan:MotionPlan,elapsed:number,hide=false):ViewportFrame{
   if(elapsed>=plan.duration)return hidePlayer(plan.after,hide);
   const t=Math.max(0,elapsed);
   let f=interpolate(plan.before,plan.after,t);
+  if(plan.playerRoute){
+    const q=smooth(t/plan.duration),position=routePoint(plan.playerRoute,q),length=routeLength(plan.playerRoute);
+    f={...f,instances:f.instances.map(i=>i.id==='santa-player'?{...i,pose:{...i.pose,position,parts:walkParts(i,Math.sin(length*q*2*Math.PI/.7)*Math.min(1,q*10,(1-q)*10))}}:i)};
+  }
   if(plan.flight){
     const {depart,travel,arrive,from,to,seatFrom,seatTo}=plan.flight;
     const q=smooth((t-depart)/travel),lift=3.3*Math.sin(Math.PI*q)**2;

@@ -102,12 +102,14 @@ body.game-fullscreen{overflow:hidden}
 #app[data-play-mode=idle] .layout{grid-template-columns:minmax(0,2.5fr) minmax(240px,.9fr)}
 #app[data-play-mode=idle] .route-list{flex:0}
 #app[data-play-mode=idle] .stats>div{min-height:80px}
-#idle-controls{display:flex;align-items:center;gap:9px;flex-shrink:0}
-#idle-controls[hidden],#idle-pipeline[hidden],#demo-next[hidden]{display:none!important}
+#idle-controls{display:flex;align-items:center;gap:9px;flex-shrink:0;flex-wrap:wrap}
+#idle-controls[hidden],#idle-pipeline[hidden],#demo-next[hidden],#resume-travel[hidden]{display:none!important}
 .idle-speed{display:flex;gap:3px;padding:3px;background:#101e2c;border:1px solid #43596d;border-radius:9px}
 #idle-controls .idle-speed button{font-size:13px;min-width:42px;padding:10px 9px;border:0;background:transparent}
 #idle-controls .idle-speed button[aria-pressed=true]{background:#396451;color:#e5ffee;box-shadow:inset 0 0 0 1px #86c9a9}
 #idle-controls #idle-pause{min-width:100px;padding:12px 18px}
+#resume-travel{white-space:normal;padding:12px 14px}
+@media(max-width:730px){#resume-travel{flex-basis:100%}}
 #idle-pipeline{display:grid;grid-template-columns:1.5fr 1fr 1fr 1.1fr;gap:8px;margin-top:12px}
 #idle-pipeline>div{display:flex;gap:7px;align-items:center;flex-wrap:wrap;min-width:0;border:1px solid #385569;background:#102537a6;padding:9px 11px;border-radius:8px}
 #idle-pipeline span{color:#b9c9d9;font-size:11px;font-weight:600}
