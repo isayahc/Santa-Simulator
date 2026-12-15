@@ -23,11 +23,11 @@ export function nextIdleStep(state:GameState):IdleStep{
   }else if(pending>0)action={type:'shift'};
   if(!action||!available(state,action))return stopped;
   switch(action.type){
-    case 'shift':return {action,title:'Elves are making gifts',detail:'Materials arrive, toys are assembled and gifts are wrapped automatically.',delayMs:1750};
-    case 'load':return {action,title:'Loading the sleigh',detail:'The elves collect ready gifts and fill the sleigh automatically.',delayMs:1050};
-    case 'fly':return {action,title:action.destination===WORKSHOP.id?'Returning to the supply hub':`Flying to ${getStop(action.destination).name}`,detail:'Santa flies to the next stop automatically.',delayMs:1400};
-    case 'deliver':return {action,title:`Delivering to ${getStop(state.location).name}`,detail:'Santa hands off the addressed gifts and selects the next destination.',delayMs:1250};
-    case 'demo-board':return {action,title:'Returning to the sleigh',detail:'Santa boards automatically for the next operation.',delayMs:500};
+    case 'shift':return {action,title:'Elves are making gifts',detail:'Materials arrive, toys are assembled and gifts are wrapped automatically.',delayMs:2800};
+    case 'load':return {action,title:'Loading the sleigh',detail:'The elves collect ready gifts and fill the sleigh automatically.',delayMs:1800};
+    case 'fly':return {action,title:action.destination===WORKSHOP.id?'Returning to the supply hub':`Flying to ${getStop(action.destination).name}`,detail:'Santa flies to the next stop automatically.',delayMs:2200};
+    case 'deliver':return {action,title:`Delivering to ${getStop(state.location).name}`,detail:'Santa hands off the addressed gifts and selects the next destination.',delayMs:1800};
+    case 'demo-board':return {action,title:'Returning to the sleigh',detail:'Santa boards automatically for the next operation.',delayMs:1100};
     default:return stopped;
   }
 }

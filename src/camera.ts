@@ -1,7 +1,7 @@
 import type { Vec3 } from './scenario.ts';
 
 /** View-only settings. Never saved as an independent scene or simulation state. */
-export type CameraMode='first'|'third'|'overview';
+export type CameraMode='first'|'third'|'overview'|'workshop';
 export const SANTA_EYE_HEIGHT=1.22;
 export const normalizeHeading=(degrees:number):number=>((degrees%360)+360)%360;
 export const clampPitch=(degrees:number):number=>Math.max(-70,Math.min(70,degrees));
@@ -11,7 +11,7 @@ export function directionFromAngles(heading:number,pitch=0):Vec3{
   return [Math.sin(yaw)*Math.cos(angle),Math.sin(angle),Math.cos(yaw)*Math.cos(angle)];
 }
 /** Compute camera position/target only; OI continues to render the same evaluated frame. */
-export function playerCamera(player:Vec3,mode:Exclude<CameraMode,'overview'>,heading:number,pitch:number):{position:Vec3;target:Vec3}{
+export function playerCamera(player:Vec3,mode:'first'|'third',heading:number,pitch:number):{position:Vec3;target:Vec3}{
   const [x,y,z]=player;
   const [dx,dy,dz]=directionFromAngles(heading,clampPitch(pitch));
   if(mode==='first'){

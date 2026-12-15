@@ -33,7 +33,19 @@ try{
   await mkdir('test-results',{recursive:true});await demo.screenshot({path:'test-results/santa-idle-paused.png',fullPage:true});
   await demo.locator('#idle-pause').click();
   await demo.locator('#viewport[data-carrying="dispatch"]').waitFor({timeout:30000});
+  assert.equal(await demo.locator('#camera-label').innerText(),'Workshop');
+  const motionRevision=await revision();
+  await demo.waitForTimeout(1800);
+  assert.equal(await revision(),motionRevision);
+  assert.equal(await demo.locator('#viewport[data-carrying=dispatch]').count(),1);
+  await demo.locator('#idle-pause').click();
+  assert.equal(await demo.locator('#viewport[data-carrying=dispatch]').count(),1);
+  await demo.waitForTimeout(400);
+  assert.equal(await demo.locator('#camera-label').innerText(),'Workshop');
   await demo.screenshot({path:'test-results/santa-idle-running.png',fullPage:true});
+  await demo.emulateMedia({reducedMotion:'reduce'});
+  await demo.locator('#viewport[data-carrying]').waitFor({state:'detached'});
+  await demo.locator('#idle-pause').click();
   await demo.locator('#fullscreen-button').click();
   await demo.locator('#game-scene.is-fullscreen').waitFor();
   assert.equal(await demo.locator('#game-scene #idle-controls').isVisible(),true);
@@ -68,13 +80,6 @@ try{
     await demo.locator('#demo-next:enabled').waitFor({timeout:30000});
     assert.equal(await demo.locator('#demo-next').innerText(),label);
     await demo.locator('#demo-next').click();
-    if(i===0||i===1){
-      const kind=i===0?'dispatch':'loading';
-      await demo.locator('#viewport[data-carrying="'+kind+'"]').waitFor({timeout:30000});
-      assert.equal(await demo.locator('#demo-next').isDisabled(),true);
-      await demo.waitForTimeout(650);
-      await demo.locator('.viewport-wrap').screenshot({path:'test-results/santa-carry-'+kind+'.png'});
-    }
     await demo.locator('#demo-next:enabled').waitFor({timeout:60000});
     if(i===0){
       // Execute the first guided task while fullscreen and exit without losing progress.
@@ -192,5 +197,5 @@ try{
   await page.screenshot({path:'test-results/santa-mobile.png',fullPage:true});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
   assert.deepEqual(errors,[]);
-  console.log('Browser smoke: autonomous idle mission, pause/resume, speed, persistent settings, eight-click guided demo, native and fallback fullscreen, detailed mode, WebGL viewport, three camera modes, drag look, proximity elf assignment and gift label, keyboard and button walking, addressed orders, full mission, reload, scene export, mobile layout passed.');
+  console.log('Browser smoke: autonomous idle mission, pause/resume, speed, persistent settings, eight-click guided demo, native and fallback fullscreen, detailed mode, WebGL viewport, four camera modes, drag look, proximity elf assignment and gift label, keyboard and button walking, addressed orders, full mission, reload, scene export, mobile layout passed.');
 }finally{await browser?.close();proc.kill();}
