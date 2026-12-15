@@ -39,7 +39,14 @@ try{
     await demo.locator('#demo-next:enabled').waitFor({timeout:30000});
     assert.equal(await demo.locator('#demo-next').innerText(),label);
     await demo.locator('#demo-next').click();
-    await demo.locator('#demo-next:enabled').waitFor({timeout:30000});
+    if(i===0||i===1){
+      const kind=i===0?'dispatch':'loading';
+      await demo.locator('#viewport[data-carrying="'+kind+'"]').waitFor({timeout:30000});
+      assert.equal(await demo.locator('#demo-next').isDisabled(),true);
+      await demo.waitForTimeout(650);
+      await demo.locator('.viewport-wrap').screenshot({path:'test-results/santa-carry-'+kind+'.png'});
+    }
+    await demo.locator('#demo-next:enabled').waitFor({timeout:60000});
     if(i===0){
       // Execute the first guided task while fullscreen and exit without losing progress.
       await fullscreen.click();

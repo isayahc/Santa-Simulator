@@ -93,3 +93,7 @@ body.game-fullscreen{overflow:hidden}
 #game-scene.is-fullscreen .card-head p,#game-scene.is-fullscreen #demo-detail,#game-scene.is-fullscreen .scene-footer{display:none}
 #game-scene.is-fullscreen #guided-task{padding:5px 10px}
 #game-scene.is-fullscreen .interaction-panel{top:51px;max-height:calc(100% - 65px)}}
+
+/* Do not cover the elf and parcel with the operation caption during a carry. */
+.viewport-wrap:has(#viewport[data-carrying]) .demo-toast{top:12px;right:12px;left:auto;transform:none;max-width:45%;padding:8px 12px;white-space:normal;font-size:12px}
+@media(max-width:730px){.viewport-wrap:has(#viewport[data-carrying]) .demo-toast{top:86px;right:9px;max-width:48%;font-size:10px}}
