@@ -40,13 +40,17 @@ try{
   const readState=()=>demo.evaluate(key=>JSON.parse(localStorage.getItem(key)!),STORAGE_KEY);
   await demo.locator('[data-idle-speed="1"]').click();
   const map=demo.locator('#mini-canvas');
+  const names=['Receiving','Materials','Assembly','Packing','Finished goods','Dispatch'];
+  assert.deepEqual(await demo.locator('#map-key li').allTextContents(),names);
   const originalMap=await map.evaluate(el=>(el as HTMLCanvasElement).toDataURL());
   const dispatch=await readState();
   await demo.waitForTimeout(3000);
   const advanced=await readState();
   assert.notEqual(await map.evaluate(el=>(el as HTMLCanvasElement).toDataURL()),originalMap);
   await demo.locator('#map-toggle').click();assert.equal(await map.isVisible(),false);
+  assert.equal(await demo.locator('#map-key').isVisible(),false);
   await demo.locator('#map-toggle').click();assert.equal(await map.isVisible(),true);
+  assert.equal(await demo.locator('#map-key').isVisible(),true);
   assert.ok(advanced.minutes<dispatch.minutes);
   assert.equal(advanced.jobs.packer.id,dispatch.jobs.packer.id);
   assert.ok(advanced.jobs.packer.remaining<dispatch.jobs.packer.remaining);
@@ -182,6 +186,7 @@ try{
   await demo.waitForFunction(()=>{const r=document.querySelector('#viewport canvas')!.getBoundingClientRect();
     return r.x===0&&r.y===0&&Math.abs(r.width-innerWidth)<2&&Math.abs(r.height-innerHeight)<2;});
   assert.equal(await map.isVisible(),true);
+  assert.equal(await demo.locator('#map-key').isVisible(),true);
   await demo.screenshot({path:'test-results/santa-fullscreen-mobile.png'});
   await demo.keyboard.press('Escape');
   await demo.waitForFunction(()=>!document.querySelector('#game-scene')!.classList.contains('is-fullscreen'));
@@ -227,10 +232,19 @@ try{
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('#interaction-panel').isVisible(),false);
   await page.locator('[data-camera="overview"]').click();
+  const labels=page.locator('.workcell-labels text');
+  await labels.first().waitFor();
+  assert.deepEqual((await labels.allTextContents()).map(t=>t.replace(/\s+/g,' ')),names.map((n,i)=>`${i+1} ${n}`));
+  const boxes=await page.locator('.workcell-labels rect').evaluateAll(nodes=>nodes.map(n=>n.getBoundingClientRect().toJSON()));
+  for(const [i,a] of boxes.entries()){
+    assert.ok(a.width>0&&a.height>0);
+    for(const b of boxes.slice(i+1))assert.ok(a.right<=b.left||b.right<=a.left||a.bottom<=b.top||b.bottom<=a.top);
+  }
   for(let i=0;i<3;i++)await page.keyboard.press('d');
   for(let i=0;i<5;i++)await page.keyboard.press('s');
   assert.equal(await page.locator('#player-position').innerText(),origin);
   await page.locator('[data-camera="first"]').click();
+  assert.equal(await labels.first().isVisible(),false);
   const look=page.locator('#look-surface'),box=await look.boundingBox();
   assert.ok(box);
   const originalImage=await page.locator('#viewport canvas').screenshot();

@@ -1,3 +1,4 @@
+import {workcells} from './workcells.ts';
 import {drawMap} from './minimap.ts';
 import { WALK_STEP, READY, PIPELINE, STAGES, WORKSHOP_CAMERA, MISSION, ORDERS, START_MINUTES, WORKSHOP, MATERIALS, SHIPMENTS, ELVES } from './scenario.ts';
 import './style.css';
@@ -53,8 +54,9 @@ root.innerHTML=`
         <div id="viewport" aria-label="Interactive 3D Christmas workshop"></div><div id="look-surface" aria-label="Drag to look around Santa" role="presentation"></div>
         <div class="flight-stats"><span id="hud-cargo"></span><span id="hud-time"></span></div>
         <div class="mini-map">
-          <button type="button" id="map-toggle" aria-expanded="true" aria-controls="mini-canvas"><span>Workshop map</span><b>↑ N</b></button>
+          <button type="button" id="map-toggle" aria-expanded="true" aria-controls="mini-canvas map-key"><span>Workshop map</span><b>↑ N</b></button>
           <canvas id="mini-canvas" width="512" height="320" aria-label="North-up workshop map. Red arrow marks Santa. Dotted lines show elf routes."></canvas>
+          <ol id="map-key" class="map-key" aria-label="Workcells"></ol>
         </div>
         <div id="viewport-error" hidden></div>
         <div class="viewport-label"><span class="dot"></span><span id="map-location">North Pole Supply Hub</span><span id="camera-label">Third person</span></div>
@@ -326,6 +328,11 @@ function openGift():void{
 }
 const fixedCamera=()=>cameraMode==='overview'||cameraMode==='workshop';
 const mapCanvas=$<HTMLCanvasElement>('#mini-canvas');
+for(const cell of workcells){
+  const entry=document.createElement('li');
+  entry.textContent=cell.name;
+  $('#map-key').append(entry);
+}
 function updateMap():void{
   if(displayed)drawMap(mapCanvas,displayed,fixedCamera()?state.heading:yaw,crew);
 }

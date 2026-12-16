@@ -1,3 +1,4 @@
+import {workcellOverlay} from './workcells.ts';
 import {PerspectiveCamera,WebGLRenderer} from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import type {Viewport,ViewportFrame} from 'open-industries/renderer';
@@ -16,6 +17,7 @@ export function createViewport(host:HTMLElement,initial:ViewportFrame):WorkshopV
   const canvas=renderer.domElement;
   canvas.style.display='block';
   host.appendChild(canvas);
+  const labels=workcellOverlay(host);
   const controls=new OrbitControls(camera,canvas);
   let disposed=false,dirty=false;
   // Coalesce camera, orbit and pose changes into one draw before paint.
@@ -27,6 +29,7 @@ export function createViewport(host:HTMLElement,initial:ViewportFrame):WorkshopV
       if(disposed||renderer.getContext().isContextLost())return;
       updateCameraDepth(camera,world.scene,controls.target);
       renderer.render(world.scene,camera);
+      labels.update(camera);
     });
   }
   function resize(){
@@ -60,7 +63,7 @@ export function createViewport(host:HTMLElement,initial:ViewportFrame):WorkshopV
     },
     dispose(){
       disposed=true;
-      observer.disconnect();controls.dispose();world.dispose();
+      observer.disconnect();labels.dispose();controls.dispose();world.dispose();
       renderer.dispose();renderer.forceContextLoss();canvas.remove();
     }
   };

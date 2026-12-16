@@ -27,7 +27,7 @@ Use **Guided** for two steps or **Detailed** for individual controls. All three 
 
 Choose **Prepare gifts** to run the remaining production shifts, then **Load sleigh** to send the elves to dispatch. Both tasks use the same recipes, inventory and clock as idle mode. You can walk, look around and talk to nearby workers during production.
 
-Merry carries wrapped gifts from the packing bench to dispatch. During loading, three elves carry the parcels to their assigned slots. Santa and the elves have independent animation tracks. Reduced motion skips the animations. Choose **Fullscreen** or press **M** for edge-to-edge 3D with floating controls and mission counters. Tap **Workshop map** to collapse or restore the north-up minimap. The red arrow tracks Santa, coloured markers track the elves, and dotted lines show active routes.
+Merry carries wrapped gifts from the packing bench to dispatch. During loading, three elves carry the parcels to their assigned slots. Santa and the elves have independent animation tracks. Reduced motion skips the animations. Choose **Fullscreen** or press **M** for edge-to-edge 3D with floating controls and mission counters. Tap **Workshop map** to collapse or restore the north-up minimap. The red arrow tracks Santa, coloured markers track the elves, and dotted lines show active routes. Match numbered pins to the workcell key below the map. Choose **Management** to see the same numbers and names attached to their locations in the world.
 
 ### Detailed mode
 

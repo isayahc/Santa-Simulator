@@ -179,3 +179,15 @@ body.game-fullscreen{overflow:hidden}
 @media(max-height:500px) and (max-width:640px){
   #game-scene.is-fullscreen .mini-map{top:calc(var(--y) + 53px);width:120px}
 }
+.workcell-labels{display:none;position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}
+.viewport-wrap[data-mode=overview] .workcell-labels{display:block}
+.workcell-labels path{fill:none;stroke:#254457;stroke-width:1.4}
+.workcell-labels circle{stroke:#0e2332;stroke-width:1.5}
+.workcell-labels rect{fill:#102638f7;stroke:#7894a6;stroke-width:.8}
+.workcell-labels text{fill:#f2f9ff;font-weight:650}
+.map-key{margin:0;padding:6px 7px 8px;list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:4px 6px;border-top:1px solid #ffffff26;font-size:11px;font-weight:550;counter-reset:area}
+.map-key li{display:flex;align-items:center;gap:4px;white-space:nowrap}
+.map-key li:before{counter-increment:area;content:counter(area);color:#a6e9cb;font-weight:750}
+#mini-canvas[hidden]+.map-key,.viewport-wrap[data-mode=overview] .map-key{display:none}
+.mini-map{container-type:inline-size}
+@container(max-width:191px){.map-key{font-size:10px;grid-template-columns:1fr;gap:2px;padding:4px 8px 6px}}

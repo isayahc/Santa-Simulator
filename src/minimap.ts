@@ -1,3 +1,4 @@
+import {workcells} from './workcells.ts';
 import type {ViewportFrame} from 'open-industries/renderer';
 import {ELVES,STATION_DEFS,WORKSHOP,walkObstacles} from './scenario.ts';
 import type {Vec3} from './scenario.ts';
@@ -5,7 +6,7 @@ import type {crewProjection} from './crew.ts';
 
 /** North is -Z. Expand the workshop view when Santa explores beyond its perimeter. */
 export function mapBounds(player:Vec3){
-  const points=[...ELVES.map(e=>e.idle),...STATION_DEFS.map(s=>s.position),WORKSHOP.parking,player];
+  const points=[...ELVES.map(e=>e.idle),...workcells.map(s=>s.position),WORKSHOP.parking,player];
   const xs=points.map(p=>p[0]),zs=points.map(p=>p[2]);
   const left=Math.min(...xs)-1.8,right=Math.max(...xs)+2.8;
   const low=Math.min(...zs)-2.3,high=Math.max(...zs)+2.8;
@@ -50,6 +51,15 @@ export function drawMap(canvas:HTMLCanvasElement,view:ViewportFrame,heading:numb
     const m=plan.moves[0];route([...m.approach,...m.route],ELVES.find(e=>e.role===role)!.color);
   }
   for(const {worker,path} of crew?.stations??[])route(path,worker.color);
+  ctx.save();
+  ctx.font=small?'bold 16px system-ui':'bold 13px system-ui';
+  ctx.textBaseline='middle';
+  workcells.forEach(({position:[a,,b],color},i)=>{
+    ctx.beginPath();ctx.arc(x(a),y(b),small?10:8,0,Math.PI*2);
+    ctx.fillStyle='#0a1c2a';ctx.fill();ctx.strokeStyle=color;ctx.lineWidth=2;ctx.stroke();
+    ctx.fillStyle='#fff';ctx.fillText(String(i+1),x(a),y(b)+.5);
+  });
+  ctx.restore();
   ctx.lineWidth=1.7;ctx.strokeStyle='#e7fff9';
   for(const e of ELVES){
     const [a,,b]=poses.get('elf-'+e.role)!;
