@@ -1,9 +1,9 @@
 import { READY, SCHEDULE, MISSION, ORDERS } from './scenario.ts';
-import { available, count, phase } from './game.ts';
+import { count, phase } from './game.ts';
 import type { Action, GameState } from './game.ts';
 
 export type IdleSpeed=1|2|4;
-type Task={action:Action;title:string;detail:string;delayMs:number};
+type Task={action:Extract<Action,{type:'tick'}>;title:string;detail:string;delayMs:number};
 export type IdleStep=Task|{action:null;title:string;detail:string;delayMs:0};
 export function preparedCount(state:GameState):number{
   return count(state,READY)+count(state,MISSION.cargo);
@@ -12,15 +12,8 @@ export function preparedCount(state:GameState):number{
 /** Crew actions depend on the queue, available materials, and the physical sleigh at the hub. */
 export function workshopStep(state:GameState):Task|undefined{
   if(phase(state)!=='playing')return;
-  const stock=count(state,READY);
-  const pending=preparedCount(state)<ORDERS.length;
-  if(stock>0&&!pending){
-    const action={type:'load'} as const;
-    if(available(state,action))return {action,title:'Elves are loading the sleigh',detail:'The crew takes wrapped gifts to the parked sleigh.',delayMs:SCHEDULE.load};
-  }
-  if(pending&&state.minutes>=MISSION.shift&&available(state,{type:'shift'})){
-    return {action:{type:'shift'},title:'Elves are making gifts',detail:'The crew receives materials, assembles toys and wraps orders.',delayMs:SCHEDULE.shift};
-  }
+  return {action:{type:'tick'},title:'Elves at work',
+    detail:'Elves receive, assemble, wrap and load gifts as inputs become available.',delayMs:SCHEDULE.minute};
 }
 
 export function nextIdleStep(state:GameState):IdleStep{

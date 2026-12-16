@@ -6,7 +6,7 @@ import {idleDelay,nextIdleStep,preparedCount} from '../src/idle.ts';
 
 test('idle pacing shortens waits and stops once every order is aboard',()=>{
   let s=initialState();
-  for(let i=0;i<40;i++){
+  for(let i=0;i<180;i++){
     const step=nextIdleStep(s);
     if(!step.action)break;
     assert.equal(idleDelay(step,4),Math.round(idleDelay(step,1)/4));
@@ -18,5 +18,5 @@ test('idle pacing shortens waits and stops once every order is aboard',()=>{
   assert.equal(phase(s),'won');
   assert.equal(count(s,MISSION.cargo),ORDERS.length);
   assert.equal(nextIdleStep(s).action,null);
-  assert.equal(nextIdleStep({...initialState(),minutes:1}).action,null);
+  assert.equal(nextIdleStep({...initialState(),minutes:0}).action,null);
 });

@@ -20,7 +20,7 @@ const position=(f:ViewportFrame,id:string)=>f.instances.find(i=>i.id===id)!.pose
 
 /** Plan presentation-only carries from the exact accepted before/after gift states.
  * No new gift IDs, stock mutations, jobs, or simulation clocks are introduced. */
-export function planCarry(world:World,before:GameState,after:GameState,action:Action):CarryPlan|undefined{
+export function planCarry(world:World,before:GameState,after:GameState,action:Action,assigned?:ElfRole):CarryPlan|undefined{
   if(action.type!=='shift'&&action.type!=='load')return;
   if(action.type==='load'&&(before.location!==WORKSHOP.id||after.location!==WORKSHOP.id))return;
   const loading=action.type==='load';
@@ -30,7 +30,7 @@ export function planCarry(world:World,before:GameState,after:GameState,action:Ac
   const start=frame(world,before),end=frame(world,after);
   const ends=new Map<ElfRole,number>();
   const moves=selected.map((o,i):Move=>{
-    const role=loading?ELVES[i%ELVES.length].role:ELVES.find(e=>e.process===FINAL_STEP.id)!.role,lane=loading?i%ELVES.length:0;
+    const role=assigned??(loading?ELVES[i%ELVES.length].role:ELVES.find(e=>e.process===FINAL_STEP.id)!.role),lane=loading?ELVES.findIndex(e=>e.role===role):0;
     const previous=ends.get(role);
     const from=loading?position(start,o.id):[PACKING[0]+(i-(selected.length-1)/2)*.58,SLOTS[FINAL_STEP.active].origin[1],PACKING[2]+.12] as Vec3;
     const to=position(end,o.id),homeFrom=position(previous===undefined?start:end,'elf-'+role),homeTo=position(end,'elf-'+role);
@@ -44,7 +44,7 @@ export function planCarry(world:World,before:GameState,after:GameState,action:Ac
     const route=findRoute(pick,drop,WORKSHOP.id,ELF_CLEARANCE);
     const returnRoute=findRoute(drop,homeTo,WORKSHOP.id,ELF_CLEARANCE);
     const phases=[walkTime(routeLength(approach),MOVEMENT.elfWalkSpeed),1100,walkTime(routeLength(route),MOVEMENT.elfWalkSpeed),1500,walkTime(routeLength(returnRoute),MOVEMENT.elfWalkSpeed)];
-    const duration=phases.reduce((sum,d)=>sum+d,0),offset=previous??lane*350;
+    const duration=phases.reduce((sum,d)=>sum+d,0),offset=previous??(assigned?0:lane*350);
     ends.set(role,offset+duration);
     return {giftId:o.id,role,from,to,homeFrom,homeTo,start:offset,duration,lane,loading,homeYaw,endYaw,phases,approach,route,returnRoute,pickYaw,dropYaw};
   });

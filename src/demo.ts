@@ -27,7 +27,10 @@ export function nextDemoTask(before:GameState):DemoTask{
       if(outstanding()>0||phase(state)!=='playing')return restart('There is not enough time to complete workshop production. Start a fresh demo.');
       return {kind:'prepare',title:'Ask the elves to prepare the gifts',detail:`The crew will receive materials, assemble and wrap the remaining ${amount} gift${amount===1?'':'s'} in a fast-forwarded shift.`,button:'Prepare gifts',actions};
     }
-    add({type:'load'});
+    // A mission opened from automatic play may already have reserved cargo.
+    while(Object.values(state.jobs).some(j=>j?.transfer)&&phase(state)==='playing')add({type:'shift'});
+    if(phase(state)==='lost')return restart('There is not enough time for the remaining loads.');
+    if(phase(state)!=='won')add({type:'load'});
     return {kind:'load',title:'Load the sleigh',detail:'The elves carry wrapped gifts to the sleigh while you explore.',button:'Load sleigh',actions};
   }catch{
     return restart('The next shortcut cannot be completed within the remaining mission time. Start again or use detailed mode.');
