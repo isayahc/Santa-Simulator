@@ -4,7 +4,7 @@ import { mkdir } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { initialState, applyAction, count } from '../src/game.ts';
 import { STORAGE_KEY } from '../src/persistence.ts';
-import { CAPACITY } from '../src/scenario.ts';
+import { CAPACITY, MISSION } from '../src/scenario.ts';
 
 const port=process.env.SANTA_TEST_PORT??'4181';
 const proc=spawn(process.execPath,['node_modules/vite/bin/vite.js','preview','--host','127.0.0.1','--port',port,'--strictPort'],{stdio:'inherit'});
@@ -19,6 +19,10 @@ try{
   browser=await chromium.launch({headless:true,executablePath,args:[...(bundled?.args??[]),'--no-sandbox','--enable-webgl','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
   // Default idle mode: no mission-action clicks, then check the guided and detailed playthroughs.
   const demo=await browser.newPage({viewport:{width:1360,height:1050}});
+  // Fail even on an accidental main-thread WASM fallback. Workers have their own globals.
+  await demo.addInitScript(()=>{
+    Object.defineProperty(window,'WebAssembly',{value:undefined});
+  });
   const demoErrors:string[]=[];demo.on('pageerror',error=>demoErrors.push(error.message));
   const query=process.env.SANTA_FORMA_MODE==='1'?'?layout=forma':'';
   await demo.goto(base+'/'+query);await demo.locator('#viewport canvas').waitFor({state:'visible',timeout:30000});
@@ -26,6 +30,7 @@ try{
   assert.equal(await demo.locator('#app').getAttribute('data-play-mode'),'idle');
   const revision=()=>demo.evaluate(key=>JSON.parse(localStorage.getItem(key)??'{"revision":0}').revision as number,STORAGE_KEY);
   await demo.waitForFunction(key=>JSON.parse(localStorage.getItem(key)??'{"revision":0}').revision>0,STORAGE_KEY);
+  assert.equal(demo.workers().length,1);
   await demo.locator('#idle-pause').click();
   const pausedRevision=await revision();await demo.waitForTimeout(2100);assert.equal(await revision(),pausedRevision);
   await demo.locator('[data-idle-speed="4"]').click();
@@ -35,16 +40,25 @@ try{
   assert.equal(await revision(),pausedRevision);
   await mkdir('test-results',{recursive:true});await demo.screenshot({path:'test-results/santa-idle-paused.png',fullPage:true});
   await demo.locator('#idle-pause').click();
-  await demo.locator('#viewport[data-carrying="dispatch"]').waitFor({timeout:30000});
-  assert.equal(await demo.locator('#camera-label').innerText(),'Workshop');
   const readState=()=>demo.evaluate(key=>JSON.parse(localStorage.getItem(key)!),STORAGE_KEY);
+  // Slow down before the first dispatch. Later dispatches can legitimately have an idle maker.
+  await demo.waitForFunction(key=>{
+    const {maker,packer}=JSON.parse(localStorage.getItem(key)!).jobs;
+    return maker&&packer&&!packer.transfer;
+  },STORAGE_KEY);
   await demo.locator('[data-idle-speed="1"]').click();
+  await demo.waitForFunction(key=>{
+    const {maker,packer}=JSON.parse(localStorage.getItem(key)!).jobs;
+    return maker&&packer?.transfer==='dispatch'&&document.querySelector('#viewport[data-carrying="dispatch"]')!==null;
+  },STORAGE_KEY);
+  assert.equal(await demo.locator('#camera-label').innerText(),'Workshop');
   const map=demo.locator('#mini-canvas');
   const names=['Receiving','Materials','Assembly','Packing','Finished goods','Dispatch'];
   assert.deepEqual(await demo.locator('#map-key li').allTextContents(),names);
   const originalMap=await map.evaluate(el=>(el as HTMLCanvasElement).toDataURL());
   const dispatch=await readState();
-  await demo.waitForTimeout(3000);
+  await demo.waitForFunction(({key,minutes})=>JSON.parse(localStorage.getItem(key)!).minutes<minutes,
+    {key:STORAGE_KEY,minutes:dispatch.minutes});
   const advanced=await readState();
   assert.notEqual(await map.evaluate(el=>(el as HTMLCanvasElement).toDataURL()),originalMap);
   await demo.locator('#map-toggle').click();assert.equal(await map.isVisible(),false);
@@ -96,6 +110,26 @@ try{
   assert.equal(await demo.locator('#game-scene #idle-controls').isVisible(),true);
   await demo.locator('#viewport[data-transfers="2"]').waitFor({timeout:45000});
   assert.ok(count(await readState(),'sleigh')<CAPACITY);
+  // Record actual worker sends, not queued deliveries after the UI recovers.
+  const worker=demo.workers()[0];
+  await worker.evaluate(()=>{
+    const context=globalThis as unknown as {sent:number[];postMessage:(data:{tick?:unknown})=>void};
+    context.sent=[];
+    const send=context.postMessage.bind(context);
+    context.postMessage=data=>{
+      if(data.tick)context.sent.push(performance.timeOrigin+performance.now());
+      send(data);
+    };
+  });
+  const stall=await demo.evaluate(()=>{
+    const start=performance.now();
+    while(performance.now()-start<1800){/* intentionally block only the renderer */}
+    return [performance.timeOrigin+start,performance.timeOrigin+performance.now()];
+  });
+  const sent=await worker.evaluate(()=>(globalThis as unknown as {sent:number[]}).sent);
+  const during=sent.filter(t=>t>=stall[0]&&t<=stall[1]);
+  assert.ok(during.length>=2,'Worker must advance while rendering is blocked');
+  console.log('Worker ticks during a 1.8 second UI stall at 4x:',during.length);
   await demo.waitForFunction(()=>document.querySelector('#loaded')?.textContent?.trim()==='10 / 10',{},{timeout:130000});
   assert.match(await demo.locator('#demo-title').innerText(),/Sleigh loaded!/);
   await demo.locator('#fullscreen-button').click();
@@ -209,7 +243,15 @@ try{
   await page.locator('[data-command="shift"]:enabled').waitFor();
   await mkdir('test-results',{recursive:true});
   await page.screenshot({path:'test-results/santa-start.png',fullPage:true});
-  const click=async(command:string)=>page.locator(`[data-command="${command}"]`).click();
+  const click=async(command:'assign-elf'|'shift'|'load'|'export')=>{
+    // An earlier priority reply can increment revision while the shift is still queued.
+    // Only a committed batch spends mission time in this manual scenario.
+    const cost=command==='shift'||command==='load'?MISSION[command]:0;
+    const expected=cost?(await readState()).minutes-cost:undefined;
+    await page.locator(`[data-command="${command}"]`).click();
+    if(expected!==undefined)await page.waitForFunction(({key,expected})=>
+      JSON.parse(localStorage.getItem(key)!).minutes===expected,{key:STORAGE_KEY,expected});
+  };
   // First-person mode hides only the display avatar; walk up to an elf and assign a local priority.
   await page.locator('[data-camera="first"]').click();
   assert.equal(await page.locator('#crosshair').isVisible(),true);
@@ -225,6 +267,7 @@ try{
   assert.match(await page.locator('#interaction-title').innerText(),/Merry/);
   await page.locator('#local-priority').selectOption('teddy');
   await click('assign-elf');
+  await page.waitForFunction(key=>JSON.parse(localStorage.getItem(key)!).priorities.packer==='teddy',STORAGE_KEY);
   assert.equal(await page.locator('#priority-packer').inputValue(),'teddy');
   assert.match(await page.locator('#interaction-result').innerText(),/Priority assigned/);
   await page.locator('#viewport').screenshot({path:'test-results/santa-pov.png'});

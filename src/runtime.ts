@@ -9,13 +9,15 @@ async function binary():Promise<Uint8Array<ArrayBuffer>>{
   if(!response.ok)throw new Error('Could not load workshop runtime.');
   return new Uint8Array(await response.arrayBuffer());
 }
-const module=await WebAssembly.compile(await binary());
+// Node tools and the dedicated worker are the only runtime hosts.
+const module=typeof window==='undefined'?await WebAssembly.compile(await binary()):undefined;
 type Abi={
   memory:WebAssembly.Memory;alloc:(n:number)=>number;free:(p:number,n:number)=>void;
   run:(op:number,p:number,n:number)=>bigint;
 };
 const encoder=new TextEncoder(),decoder=new TextDecoder();
 function client(){
+  if(!module)throw new Error('Use the workshop worker for Rust commands.');
   const api=new WebAssembly.Instance(module).exports as unknown as Abi;
   return function request<T>(op:number,input:string):T{
     const bytes=encoder.encode(input),p=api.alloc(bytes.length);
@@ -49,8 +51,8 @@ export function compilePlan(plan:unknown){
     execute:(state:ProductionState,command:Command)=>run<Result>(1,JSON.stringify({state,...command})),
   };
 }
-const scene=client();
+const scene=module?client():undefined;
 type Placement={id:string;revision:number;instances:{id:string;asset_id:string;visible:boolean;
   transform:{translation_m:[number,number,number];rotation_xyz_deg:[number,number,number]}}[]};
-export const importOI=(id:string,document:string)=>scene<Placement>(2,id+'\n'+document);
-export const validateNative=(snapshot:unknown)=>scene<Placement>(3,JSON.stringify(snapshot));
+export const importOI=(id:string,document:string)=>scene!<Placement>(2,id+'\n'+document);
+export const validateNative=(snapshot:unknown)=>scene!<Placement>(3,JSON.stringify(snapshot));

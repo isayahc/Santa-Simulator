@@ -28,13 +28,11 @@ function bind(world:World,scene:ReturnType<typeof importOI>):World{
   return {workspace:{...world.workspace,items}};
 }
 /** Every launch uses the upstream Rust importer or native validator. */
-export async function fromOI(document:string):Promise<World>{
-  const scene=importOI(SCENE_ID,document);
+export async function fromOI(document:string,scene=importOI(SCENE_ID,document)):Promise<World>{
   return bind({workspace:await loadScene(document)},scene);
 }
-export async function fromFormaInitial(value:unknown, expected:World):Promise<World>{
+export async function fromFormaInitial(value:unknown, expected:World,scene=validateNative(value)):Promise<World>{
   if(!value||typeof value!=='object')throw new Error('Missing FormaRust snapshot.');
-  const scene=validateNative(value);
   const n=value as NativeSnapshot;
   if(n.schema_version!=='0.1.0'||n.id!==SCENE_ID||
     n.coordinates?.units!=='m'||n.coordinates.up_axis!=='Y'||n.coordinates.handedness!=='right'||
