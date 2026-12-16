@@ -11,7 +11,8 @@ export const smooth=(q:number)=>{const t=Math.max(0,Math.min(1,q));return t*t*(3
 export const mix=(a:Vec3,b:Vec3,q:number):Vec3=>a.map((v,i)=>v+(b[i]-v)*q) as Vec3;
 export const dist=(a:Vec3,b:Vec3)=>Math.hypot(...a.map((v,i)=>v-b[i]));
 export const turn=(a:number,b:number,q:number)=>a+(((b-a+540)%360)-180)*q;
-export const walkTime=(distance:number)=>Math.max(400,1500*distance/WALK_SPEED);
+export const walkTime=(distance:number,speed=WALK_SPEED)=>Math.max(400,1500*distance/speed);
+const speedFor=(id:string)=>id==='santa-player'?WALK_SPEED:MOVEMENT.elfWalkSpeed;
 type Instance=ViewportFrame['instances'][number];
 export type MotionPlan={before:ViewportFrame;after:ViewportFrame;duration:number;kind:Action['type']};
 export const hidePlayer=(f:ViewportFrame,hide:boolean):ViewportFrame=>hide?{...f,instances:f.instances.map(i=>i.id==='santa-player'?{...i,pose:{...i.pose,visible:false}}:i)}:f;
@@ -22,7 +23,7 @@ export function interpolate(before:ViewportFrame,after:ViewportFrame,elapsed:num
   return {...after,instances:after.instances.map(i=>{
     const a=old.get(i.id);
     if(!a?.pose.visible||!i.pose.visible)return i;
-    const duration=Math.max(walkTime(dist(a.pose.position,i.pose.position)),a.pose.rotation[1]!==i.pose.rotation[1]?650:0);
+    const duration=Math.max(walkTime(dist(a.pose.position,i.pose.position),speedFor(i.id)),a.pose.rotation[1]!==i.pose.rotation[1]?650:0);
     const q=smooth(elapsed/duration);
     const position=mix(a.pose.position,i.pose.position,q);
     const rotation=i.pose.rotation.map((v,k)=>turn(a.pose.rotation[k],v,q)) as Vec3;
@@ -50,7 +51,7 @@ export function planMotion(world:World,before:GameState,after:GameState,action:A
     const p=old.get(i.id);
     if(p?.pose.visible&&i.pose.visible){
       const d=dist(p.pose.position,i.pose.position);
-      if(d>.001)duration=Math.max(duration,walkTime(d));
+      if(d>.001)duration=Math.max(duration,walkTime(d,speedFor(i.id)));
       if(p.pose.rotation[1]!==i.pose.rotation[1])duration=Math.max(duration,650);
     }
   }

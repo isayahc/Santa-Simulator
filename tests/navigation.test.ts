@@ -54,7 +54,7 @@ test('concurrent Santa walk and elf carry preserve independent poses, revision a
   const afterWork=composePresentation(canonical,undefined,{plan:walking,sample:walkTime});
   assert.deepEqual(pose(afterWork,'santa-player'),pose(combined,'santa-player'));
   assert.deepEqual(composePresentation(canonical),canonical);
-  assert.ok(WALK_SPEED===1);
+  assert.ok(WALK_SPEED===1.8);
 });
 test('exploration keeps production running but never automatically repositions Santa',()=>{
   let s=initialState();s=applyAction(s,{type:'walk',direction:'south'}).state;

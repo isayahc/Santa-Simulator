@@ -25,7 +25,7 @@ test('reverse, release, diagonal and live camera changes take effect on the next
   assert.equal(advanceWalk(s,['north','south'],16),s);
   assert.deepEqual(advanceWalk(s,['north'],16).player,start.player);
   const diagonal=advanceWalk(s,['south','east'],16);
-  assert.ok(Math.abs(distance(s.player,diagonal.player)-.016)<1e-8);
+  assert.ok(Math.abs(distance(s.player,diagonal.player)-.016*MOVEMENT.walkSpeed)<1e-8);
   const forward=advanceWalk(s,['north'],16,0);
   const turned=advanceWalk(forward,['north'],16,270);
   assert.equal(turned.player[2],forward.player[2]);
