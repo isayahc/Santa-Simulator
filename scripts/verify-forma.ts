@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
-import { SCENE_ID } from '../src/scenario.ts';
+import { SCENE_ID, STATIONS, ELVES, walkable } from '../src/scenario.ts';
 import { initialState, applyAction } from '../src/game.ts';
 import { createWorldDefinition, exportScene } from '../src/world.ts';
 import { fromFormaInitial } from '../src/forma.ts';
@@ -21,6 +21,17 @@ const native=invoke(['import-oi',SCENE_ID],baseline);
 const validated=invoke(['validate'],native);
 const loaded=await fromFormaInitial(JSON.parse(validated),world);
 assert.deepEqual(parseScene(exportScene(loaded,initial)).instances,parseScene(baseline).instances);
+// A real native revision can translate a station without editing source_oi.
+const edited=JSON.parse(validated);
+edited.revision++;
+const packing=edited.instances.find((i:{id:string})=>i.id==='packing');
+const x=packing.transform.translation_m[0]+1;
+packing.transform.translation_m[0]=x;
+const moved=await fromFormaInitial(JSON.parse(invoke(['validate'],JSON.stringify(edited))),world);
+assert.equal(moved.workspace.items.find(i=>i.id==='packing')!.position[0],x);
+assert.equal(ELVES.find(e=>e.role==='packer')!.work[0],x);
+assert.equal(walkable([x+1,0,STATIONS.packing[2]],initial.location),false);
+await fromFormaInitial(JSON.parse(validated),world);
 await mkdir('public',{recursive:true});
 await writeFile('public/forma-world.json',validated);
 await mkdir('.contract',{recursive:true});

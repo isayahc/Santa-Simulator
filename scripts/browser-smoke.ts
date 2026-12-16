@@ -2,6 +2,9 @@ import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
 import { mkdir } from 'node:fs/promises';
 import assert from 'node:assert/strict';
+import { initialState, applyAction, count } from '../src/game.ts';
+import { STORAGE_KEY } from '../src/persistence.ts';
+import { CAPACITY } from '../src/scenario.ts';
 
 const port=process.env.SANTA_TEST_PORT??'4181';
 const proc=spawn(process.execPath,['node_modules/vite/bin/vite.js','preview','--host','127.0.0.1','--port',port,'--strictPort'],{stdio:'inherit'});
@@ -80,6 +83,37 @@ try{
   assert.equal(await demo.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
   await demo.screenshot({path:'test-results/santa-idle-mobile.png',fullPage:true});
   await demo.evaluate(()=>localStorage.clear());await demo.setViewportSize({width:1360,height:1050});
+  // Real-time overlap from valid reducer snapshots, with enough pending orders to observe both tracks.
+  await demo.emulateMedia({reducedMotion:'no-preference'});
+  let batch=initialState();
+  while(count(batch,'warehouse')<CAPACITY)batch=applyAction(batch,{type:'shift'}).state;
+  let remote=batch;
+  for(let i=0;i<5;i++)remote=applyAction(remote,{type:'walk',direction:'south'}).state;
+  const seed=async(snapshot:typeof batch)=>{
+    await demo.evaluate(({key,value})=>{localStorage.clear();localStorage.setItem(key,JSON.stringify(value));},{key:STORAGE_KEY,value:snapshot});
+    await demo.reload();await demo.locator('#idle-pause:enabled').waitFor();
+  };
+  await seed(remote);
+  await demo.locator('#viewport[data-carrying="loading"]').waitFor();
+  assert.deepEqual((await readState()).player,remote.player);
+  assert.equal(count(await readState(),'sleigh'),CAPACITY);
+  assert.equal(await demo.locator('#viewport[data-journey]').count(),0);
+  await demo.keyboard.press('s');
+  await demo.locator('#viewport[data-carrying="loading"][data-walking]').waitFor();
+  await demo.locator('#idle-pause').click();
+  const loaded=applyAction(batch,{type:'load',by:'elves'}).state;
+  await seed(loaded);
+  await demo.locator('#viewport[data-journey="fly"][data-carrying="dispatch"]').waitFor();
+  const concurrent=await readState();
+  assert.equal(concurrent.location,'pine');
+  assert.equal(count(concurrent,'sleigh'),CAPACITY);
+  assert.ok(count(concurrent,'warehouse')>count(loaded,'warehouse'));
+  assert.equal(await demo.locator('#crew-status').isVisible(),true);
+  await demo.locator('#idle-pause').click();
+  await demo.screenshot({path:'test-results/santa-independent-workshop.png',fullPage:true});
+  await demo.emulateMedia({reducedMotion:'reduce'});
+  await demo.locator('#viewport[data-journey], #viewport[data-carrying]').waitFor({state:'detached'});
+  await demo.evaluate(()=>localStorage.clear());
   await demo.goto(base+'/?mode=guided'+(query?'&layout=forma':''));
   await demo.locator('#viewport canvas').waitFor();
   await demo.locator('#demo-next:enabled').waitFor();
@@ -220,5 +254,5 @@ try{
   await page.screenshot({path:'test-results/santa-mobile.png',fullPage:true});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
   assert.deepEqual(errors,[]);
-  console.log('Browser smoke: simultaneous normal-speed walking and elf carrying, autonomous idle mission, pause/resume, speed, persistent settings, eight-click guided demo, native and fallback fullscreen, detailed mode, WebGL viewport, four camera modes, drag look, proximity elf assignment and gift label, keyboard and button walking, addressed orders, full mission, reload, scene export, mobile layout passed.');
+  console.log('Browser smoke: independent loading away from Santa, elf dispatch during flight, simultaneous normal-speed walking and elf carrying, autonomous idle mission, pause/resume, speed, persistent settings, eight-click guided demo, native and fallback fullscreen, detailed mode, WebGL viewport, four camera modes, drag look, proximity elf assignment and gift label, keyboard and button walking, addressed orders, full mission, reload, scene export, mobile layout passed.');
 }finally{await browser?.close();proc.kill();}

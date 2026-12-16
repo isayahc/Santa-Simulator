@@ -25,10 +25,12 @@ test('idle pacing only changes wall-clock delays, can resume a moved player or m
   assert.equal(step.action?.type,'shift');assert.equal(idleDelay(step,2),Math.round(idleDelay(step,1)/2));assert.equal(idleDelay(step,4),Math.round(idleDelay(step,1)/4));
   while(count(state,'warehouse')<CAPACITY)state=applyAction(state,{type:'shift'}).state;
   for(let i=0;i<4;i++)state=applyAction(state,{type:'walk',direction:'south'}).state;
+  const away=state.player;
+  assert.deepEqual(nextIdleStep(state).action,{type:'load',by:'elves'});
+  state=applyAction(state,nextIdleStep(state).action!).state;
+  assert.deepEqual(state.player,away);assert.equal(count(state,'sleigh'),CAPACITY);
   assert.equal(nextIdleStep(state).action?.type,'demo-board');
   state=applyAction(state,nextIdleStep(state).action!).state;assert.equal(state.location,WORKSHOP.id);
-  assert.equal(nextIdleStep(state).action?.type,'load');
-  state=applyAction(state,{type:'load'}).state;
   assert.equal(nextIdleStep(state).action?.type,'fly');
   assert.equal(nextIdleStep({...state,minutes:1}).action,null);
 });

@@ -128,3 +128,6 @@ body.game-fullscreen{overflow:hidden}
 #game-scene.is-fullscreen #idle-controls{width:auto;flex:1}
 #game-scene.is-fullscreen #idle-pipeline{grid-template-columns:1fr 1fr}}
 @media(max-height:500px){#game-scene.is-fullscreen #idle-pipeline{display:none!important}}
+
+#crew-status{font-size:13px;color:var(--green);margin:9px 0 0}#crew-status[hidden]{display:none}
+.viewport-wrap:has(#viewport[data-journey]) .demo-toast{top:12px;right:12px;left:auto;transform:none;max-width:45%;padding:8px 12px;white-space:normal;font-size:12px}
