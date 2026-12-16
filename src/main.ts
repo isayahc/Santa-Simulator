@@ -1,4 +1,4 @@
-import { READY, PIPELINE, STAGES, WORKSHOP_CAMERA, MISSION, ORDERS, START_MINUTES, WORKSHOP, MATERIALS, SHIPMENTS, ELVES } from './scenario.ts';
+import { WALK_STEP, READY, PIPELINE, STAGES, WORKSHOP_CAMERA, MISSION, ORDERS, START_MINUTES, WORKSHOP, MATERIALS, SHIPMENTS, ELVES } from './scenario.ts';
 import './style.css';
 import { createViewport } from 'open-industries/renderer';
 import type { Viewport } from 'open-industries/renderer';
@@ -15,7 +15,7 @@ import type { CameraMode } from './camera.ts';
 import { nextDemoTask } from './demo.ts';
 import type { DemoTask } from './demo.ts';
 import { planCarry } from './carry.ts';
-import { planMotion } from './motion.ts';
+import { planMotion, walkTime } from './motion.ts';
 import { composePresentation } from './presentation.ts';
 import type { PresentationPlan } from './presentation.ts';
 import type { ViewportFrame } from 'open-industries/renderer';
@@ -393,7 +393,7 @@ function finishTrack(track:'work'|'santa'):void{
   clip.resolve();
 }
 function endCarry(render=true):void{
-  cancelAnimationFrame(presentationRAF);presentationRAF=0;heldWalk.clear();queuedWalk=undefined;
+  cancelAnimationFrame(presentationRAF);presentationRAF=0;clearMovement();
   finishTrack('work');finishTrack('santa');
   if(render){projectView();if(!fixedCamera())updateCamera();updateUI();}
 }
@@ -501,7 +501,11 @@ root.addEventListener('click',event=>{
   if(button.dataset.command==='fullscreen'){void toggleFullscreen();return;}
   if(button.dataset.command==='idle-pause'){toggleIdlePause();return;}
   if(button.dataset.idleSpeed){setIdleSpeed(Number(button.dataset.idleSpeed) as IdleSpeed);return;}
-  if(button.dataset.walk){walk(button.dataset.walk as Direction);return;}
+  if(button.dataset.walk){
+    // Pointer presses already moved on contact. Keep keyboard and assistive activation.
+    if(event.detail===0&&!(event instanceof PointerEvent&&event.pointerType))walk(button.dataset.walk as Direction);
+    return;
+  }
   const command=button.dataset.command;
   if(activeDemo&&!['talk','inspect','close-interaction','assign-elf','export'].includes(command??''))return;
   if(button.dataset.playMode){setPlayMode(button.dataset.playMode as PlayMode);return;}
@@ -526,6 +530,39 @@ root.addEventListener('click',event=>{
   }
 });
 root.addEventListener('change',event=>{const select=event.target as HTMLSelectElement;if(canInteract()&&select.dataset.role)run({type:'priority',role:select.dataset.role as ElfRole,priority:select.value});});
+const pad=$('.walk-pad');
+let padPointer:number|undefined;
+let padRepeat:ReturnType<typeof setInterval>|undefined;
+function releasePad():void{
+  padPointer=undefined;
+  heldWalk.delete('pad');
+  clearInterval(padRepeat);
+  padRepeat=undefined;
+}
+function clearMovement():void{
+  releasePad();
+  heldWalk.clear();
+  queuedWalk=undefined;
+}
+for(const type of ['contextmenu','selectstart'])pad.addEventListener(type,event=>event.preventDefault());
+pad.addEventListener('pointerdown',event=>{
+  const button=(event.target as HTMLElement).closest<HTMLButtonElement>('[data-walk]');
+  if(!button||button.disabled||event.button!==0||padPointer!==undefined||!movementAllowed())return;
+  event.preventDefault();
+  button.setPointerCapture(event.pointerId);
+  padPointer=event.pointerId;
+  const direction=button.dataset.walk as Direction;
+  heldWalk.set('pad',direction);
+  // The active stride samples held input at its endpoint. Never queue a release step.
+  if(!santa)walk(direction);
+  // Reduced motion skips the animation completion callback.
+  if(!santa)padRepeat=setInterval(()=>{
+    if(!santa&&Array.from(heldWalk.keys()).at(-1)==='pad')walk(direction);
+  },walkTime(WALK_STEP));
+});
+for(const type of ['pointerup','pointercancel','lostpointercapture'] as const){
+  pad.addEventListener(type,event=>{if(event.pointerId===padPointer)releasePad();});
+}
 const lookSurface=$('#look-surface');
 lookSurface.addEventListener('pointerdown',event=>{
   if(fixedCamera()||event.button!==0)return;
@@ -559,9 +596,9 @@ window.addEventListener('keydown',event=>{
   if(!santa||!event.repeat)walk(direction);
 });
 window.addEventListener('keyup',event=>heldWalk.delete(event.key.toLowerCase()));
-window.addEventListener('blur',()=>{heldWalk.clear();queuedWalk=undefined;});
+window.addEventListener('blur',()=>{clearMovement();});
 window.addEventListener('storage',e=>{if(e.key===STORAGE_KEY){stopIdleTimer();stopAuto();demoGeneration++;activeDemo=undefined;blocked=true;endCarry();report('The mission changed in another tab. Reload before continuing.',true);updateUI();}});
-document.addEventListener('visibilitychange',()=>{if(document.hidden){stopIdleTimer();heldWalk.clear();queuedWalk=undefined;}else {for(const clip of [carrying,santa])if(clip)clip.painted=performance.now();scheduleIdle();}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){stopIdleTimer();clearMovement();}else {for(const clip of [carrying,santa])if(clip)clip.painted=performance.now();scheduleIdle();}});
 window.addEventListener('resize',()=>updateCamera());
 window.addEventListener('pagehide',()=>{stopIdleTimer();stopAuto();demoGeneration++;endCarry(false);if(cameraRAF)cancelAnimationFrame(cameraRAF);view?.dispose();},{once:true});
 

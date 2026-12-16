@@ -240,6 +240,34 @@ try{
   await page.setViewportSize({width:390,height:844});
   await page.screenshot({path:'test-results/santa-mobile.png',fullPage:true});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
+  // Use Chromium touch input so a long press exercises native selection and pointer capture.
+  const cdp=await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setTouchEmulationEnabled',{enabled:true});
+  await page.locator('[data-camera="workshop"]').click();
+  const down=page.locator('[data-walk="south"]');
+  await down.scrollIntoViewIfNeeded();
+  const boxPad=await down.boundingBox();assert.ok(boxPad);
+  const point={x:boxPad.x+boxPad.width/2,y:boxPad.y+boxPad.height/2};
+  const touch=(type:'touchStart'|'touchEnd'|'touchCancel'|'touchMove')=>
+    cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchStart'?[point]:type==='touchMove'?[{...point,x:point.x-110}]:[]});
+  assert.equal(await down.evaluate(el=>getComputedStyle(el).userSelect),'none');
+  assert.equal(await down.evaluate(el=>el.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}))),false);
+  const startRevision=await revision();
+  await touch('touchStart');await touch('touchEnd');
+  assert.equal(await revision(),startRevision+1);
+  await touch('touchStart');await touch('touchCancel');
+  await page.waitForTimeout(1450);
+  assert.equal(await revision(),startRevision+2);
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await touch('touchStart');
+  await page.waitForFunction(({key,rev})=>JSON.parse(localStorage.getItem(key)!).revision>=rev,
+    {key:STORAGE_KEY,rev:startRevision+4},{timeout:15000});
+  assert.equal(await page.evaluate(()=>window.getSelection()?.toString()),'');
+  await touch('touchMove');await touch('touchEnd');
+  const released=await revision();
+  await page.locator('#viewport[data-walking]').waitFor({state:'detached'});
+  await page.waitForTimeout(250);
+  assert.equal(await revision(),released);
   assert.deepEqual(errors,[]);
   console.log('Browser smoke: independent loading away from Santa, walking during loading, simultaneous normal-speed walking and elf carrying, autonomous idle mission, pause/resume, speed, persistent settings, two-click guided demo, native and fallback fullscreen, detailed mode, WebGL viewport, four camera modes, drag look, proximity elf assignment and gift label, keyboard and button walking, gift orders, full mission, reload, scene export, mobile layout passed.');
 }finally{await browser?.close();proc.kill();}
