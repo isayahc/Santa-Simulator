@@ -19,7 +19,7 @@ Open the URL printed by Vite (normally `http://127.0.0.1:5173`).
 
 The elves receive materials, assemble toys, wrap gifts and load the sleigh. Santa stays wherever you leave him, even when the last gift is loaded.
 
-Hold **WASD**, the arrow keys or a walk pad button to move at 1 m/s. Release to stop. Movement follows the camera as you turn. Diagonal input keeps the same speed. Reduced motion keeps individual steps. **Pause** stops new tasks and lets active movements finish. **1×**, **2×** and **4×** shorten waits between jobs while preserving walking speed. Preferences survive reload. Automation runs only in a visible tab.
+Hold **WASD**, the arrow keys or a walk pad button to move at 1.8 m/s. Release to stop. Movement follows the camera as you turn. Diagonal input keeps the same speed. Reduced motion keeps individual steps. **Pause** stops new tasks and lets active movements finish. **1×**, **2×** and **4×** shorten waits between jobs while preserving walking speed. Preferences survive reload. Automation runs only in a visible tab.
 
 Use **Guided** for two steps or **Detailed** for individual controls. All three modes share the same saved mission.
 

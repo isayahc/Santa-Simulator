@@ -65,7 +65,7 @@ for(const slot of Object.values(SLOTS)){
   if(!['product','package'].includes(slot.view))throw new Error('Invalid slot view.');
 }
 if(!DISPATCH||!SLOTS[MISSION.cargo])throw new Error('Missing dispatch or sleigh slots.');
-for(const v of [ROOM,...STATION_DEFS.map(s=>[s.width,s.depth]),[WALK_STEP,MOVEMENT.walkSpeed]]){
+for(const v of [ROOM,...STATION_DEFS.map(s=>[s.width,s.depth]),[WALK_STEP,MOVEMENT.walkSpeed,MOVEMENT.elfWalkSpeed]]){
   if(!v.every(x=>Number.isFinite(x)&&x>0))throw new Error('Invalid dimensions or speed.');
 }
 for(const q of SHIPMENTS){

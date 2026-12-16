@@ -12,7 +12,8 @@
   },
   "movement": {
     "step": 0.8,
-    "walkSpeed": 1,
+    "walkSpeed": 1.8,
+    "elfWalkSpeed": 1,
     "sleighRange": 3.4,
     "talkRange": 2.1,
     "startOffset": [-2.1,0,0],

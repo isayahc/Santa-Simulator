@@ -1,4 +1,4 @@
-import { MISSION, READY, ELVES, ORDERS, PACKING, DISPATCH, FINAL_STEP, SLOTS, WORKSHOP } from './scenario.ts';
+import { MOVEMENT, MISSION, READY, ELVES, ORDERS, PACKING, DISPATCH, FINAL_STEP, SLOTS, WORKSHOP } from './scenario.ts';
 import type { ViewportFrame } from 'open-industries/renderer';
 import type { Action, GameState } from './game.ts';
 import type { ElfRole, Vec3 } from './scenario.ts';
@@ -43,7 +43,7 @@ export function planCarry(world:World,before:GameState,after:GameState,action:Ac
     const approach=findRoute(homeFrom,pick,WORKSHOP.id,ELF_CLEARANCE);
     const route=findRoute(pick,drop,WORKSHOP.id,ELF_CLEARANCE);
     const returnRoute=findRoute(drop,homeTo,WORKSHOP.id,ELF_CLEARANCE);
-    const phases=[walkTime(routeLength(approach)),1100,walkTime(routeLength(route)),1500,walkTime(routeLength(returnRoute))];
+    const phases=[walkTime(routeLength(approach),MOVEMENT.elfWalkSpeed),1100,walkTime(routeLength(route),MOVEMENT.elfWalkSpeed),1500,walkTime(routeLength(returnRoute),MOVEMENT.elfWalkSpeed)];
     const duration=phases.reduce((sum,d)=>sum+d,0),offset=previous??lane*350;
     ends.set(role,offset+duration);
     return {giftId:o.id,role,from,to,homeFrom,homeTo,start:offset,duration,lane,loading,homeYaw,endYaw,phases,approach,route,returnRoute,pickYaw,dropYaw};

@@ -102,7 +102,7 @@ function walkDistance(s:GameState,directions:Iterable<Direction>,meters:number,v
 /** Integrate held input once per display frame. Discard long stalls rather than jumping ahead. */
 export function advanceWalk(s:GameState,directions:Iterable<Direction>,elapsedMs:number,viewHeading?:number):GameState{
   if(!Number.isFinite(elapsedMs)||elapsedMs<=0)return s;
-  return walkDistance(s,directions,MOVEMENT.walkSpeed*Math.min(100,elapsedMs)/1000,viewHeading);
+  return walkDistance(s,directions,Math.min(.1,MOVEMENT.walkSpeed*elapsedMs/1000),viewHeading);
 }
 
 export function applyAction(before:GameState,action:Action):Outcome{
