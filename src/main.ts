@@ -13,6 +13,7 @@ import { playerCamera, normalizeHeading, clampPitch, SANTA_EYE_HEIGHT } from './
 import type { CameraMode } from './camera.ts';
 import { nextDemoTask } from './demo.ts';
 import type { DemoTask } from './demo.ts';
+import { crewProjection } from './crew.ts';
 import { planCarry } from './carry.ts';
 import { planMotion, walkTime, walkParts } from './motion.ts';
 import { composePresentation } from './presentation.ts';
@@ -35,7 +36,7 @@ root.innerHTML=`
   </section>
   <section class="card demo-task" id="guided-task" aria-label="Next objective">
     <div class="demo-progress" aria-label="Mission objectives"><span data-stage="prepare">1 · Prepare</span><span data-stage="load">2 · Load</span><span class="demo-tag">Guided demo</span></div>
-    <div class="demo-task-body"><div><h2 id="demo-title">Ask the elves to prepare the gifts</h2><p id="demo-detail">Receive raw materials, assemble gifts and load the sleigh.</p></div><button class="primary" data-command="demo-next" id="demo-next" disabled>Prepare gifts</button><div id="idle-controls" hidden><div class="idle-speed" role="group" aria-label="Work speed" title="Shorten waits between jobs; walking speed stays natural"><button class="quiet" data-idle-speed="1" aria-pressed="true">1×</button><button class="quiet" data-idle-speed="2" aria-pressed="false">2×</button><button class="quiet" data-idle-speed="4" aria-pressed="false">4×</button></div><button class="secondary" data-command="idle-pause" id="idle-pause" disabled>Pause</button></div></div>
+    <div class="demo-task-body"><div><h2 id="demo-title">Ask the elves to prepare the gifts</h2><p id="demo-detail">Receive raw materials, assemble gifts and load the sleigh.</p></div><button class="primary" data-command="demo-next" id="demo-next" disabled>Prepare gifts</button><div id="idle-controls" hidden><div class="idle-speed" role="group" aria-label="Work speed" title="Change elf work and travel speed. Santa keeps his own pace."><button class="quiet" data-idle-speed="1" aria-pressed="true">1×</button><button class="quiet" data-idle-speed="2" aria-pressed="false">2×</button><button class="quiet" data-idle-speed="4" aria-pressed="false">4×</button></div><button class="secondary" data-command="idle-pause" id="idle-pause" disabled>Pause</button></div></div>
     <div id="idle-pipeline" hidden aria-label="Gift production progress"><div><span>Gifts prepared</span><strong id="idle-prepared">0 / ${ORDERS.length}</strong><div class="meter"><i id="idle-meter"></i></div></div><div><span>In production</span><strong id="idle-producing">0</strong></div><div><span>Ready to load</span><strong id="idle-ready">0</strong></div><div><span>Automation</span><strong id="idle-status">Running</strong></div></div>
     <p id="demo-feedback" role="status" aria-live="polite">Walk freely while the elves work.</p>
   </section>
@@ -105,6 +106,21 @@ try{
 let activeDemo:DemoTask|undefined;
 type MotionTrack={plan:PresentationPlan;sample:number;painted:number;resolve:()=>void};
 let carrying:MotionTrack|undefined,cameraDirty=false;
+// Manual shortcuts retain their batch clips. Autonomous work is sampled from Rust jobs.
+let crew:ReturnType<typeof crewProjection>|undefined;
+let tickStart=0,tickLength=1,progress=0,lastPaint=0;
+function refreshCrew(previous?:GameState):void{
+  crew=undefined;
+  if(world&&(playMode==='idle'||autoRunning||Object.values(state.jobs).some(j=>j?.transfer))){
+    try{crew=crewProjection(world,state,previous);}
+    catch(error){console.error('Could not project crew routes. Showing saved poses.',error);}
+  }
+  const viewport=$('#viewport');
+  const tracks=crew?.tracks??[];
+  viewport.dataset.transfers=String(tracks.length);
+  if(tracks.length)viewport.dataset.carrying=tracks.some(t=>t.plan.loading)?'loading':'dispatch';
+  else if(!carrying)delete viewport.dataset.carrying;
+}
 let savedState=state,lastCheckpoint=0;
 let walkingSince:number|undefined,previousTick=0,strideDistance=0;
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
@@ -117,7 +133,7 @@ let cameraMode:CameraMode=playMode==='idle'?'workshop':'third', yaw=state.headin
 let interaction:{kind:'elf';role:ElfRole}|{kind:'gift';id:string}|undefined;
 let nearestElf:ElfRole|undefined,nearestGift:ReturnType<typeof nearbyGift>;
 let drag:{id:number;x:number;y:number}|undefined, cameraRAF=0;
-let autoTimer:ReturnType<typeof setInterval>|undefined;
+let autoRunning=false;
 let lastWalk=0;
 const history:string[]=[];
 function report(text:string,error=false):void {
@@ -129,8 +145,9 @@ function controlsReady():boolean{return ready()&&!activeDemo&&!carrying;}
 function movementAllowed():boolean{return ready();}
 function canInteract():boolean{return movementAllowed();}
 function canOperate(action:Action):boolean{
+  if(action.type==='tick')return ready();
   if(action.type==='walk'||action.type==='priority')return canInteract();
-  return ready()&&!carrying;
+  return ready()&&!carrying&&!autoRunning;
 }
 function updatePosition():void{
   $('#player-position').textContent=`Santa: ${state.player[0].toFixed(1)}, ${state.player[2].toFixed(1)} m · ${nearSleigh(state)?'Near sleigh':'Walking'}`;
@@ -160,13 +177,13 @@ function updateUI():void {
   for(const actionType of ['shift','load'] as const) {
     $<HTMLButtonElement>(`[data-command="${actionType}"]`).disabled=!!activeDemo||!canOperate({type:actionType})||!available(state,{type:actionType});
   }
-  const canWork=!activeDemo&&canOperate({type:'shift'})&&missionPhase==='playing'&&preparedCount(state)<ORDERS.length;
-  if(!canWork&&autoTimer&&!carrying&&!activeDemo)stopAuto();
-  const auto=$<HTMLButtonElement>('[data-command="auto"]');auto.disabled=!canWork;auto.textContent=autoTimer?'Pause workshop':'Run workshop';auto.setAttribute('aria-pressed',String(!!autoTimer));
+  const canWork=!activeDemo&&ready()&&!carrying&&missionPhase==='playing';
+  if(!canWork&&autoRunning)stopAuto();
+  const auto=$<HTMLButtonElement>('[data-command="auto"]');auto.disabled=!canWork;auto.textContent=autoRunning?'Pause workshop':'Run workshop';auto.setAttribute('aria-pressed',String(!!autoRunning));
   for(const e of ELVES){
     const select=$<HTMLSelectElement>(`#priority-${e.role}`);select.value=state.priorities[e.role];select.disabled=!canInteract()||missionPhase!=='playing';
     const job=state.jobs[e.role],order=ORDERS.find(o=>o.id===job?.id);
-    $(`#job-${e.role}`).textContent=job?`${order?order.recipient:job.id} · ${job.remaining}m remaining`:'Idle / waiting for inputs';
+    $(`#job-${e.role}`).textContent=job?`${job.transfer?job.transfer+' · ':''}${order?order.recipient:job.id} · ${job.remaining}m remaining`:'Idle / waiting for inputs';
   }
   $('#material-list').innerHTML=ledger.map(m=>`<tr><td><span class="swatch" style="background:${MATERIALS.find(x=>x.id===m.id)!.color}"></span>${MATERIALS.find(x=>x.id===m.id)!.name}</td><td>${m.transit}</td><td>${m.dock+m.receiving}</td><td class="stock-number">${m.stock}</td><td>${m.allocated} / ${m.total}</td></tr>`).join('');
   $('#shipments').innerHTML=SHIPMENTS.map(q=>{const status=shipmentStatus(state,q.id);return `<div><span><b>${q.id} · ${q.name}</b><small>${MATERIALS.filter(m=>q.contents[m.id]).map(m=>`${q.contents[m.id]} ${m.name.toLowerCase()}`).join(' · ')}</small></span><span class="order-status" data-status="${status}">${status==='transit'?`ETA ${q.arrival-elapsed(state)}m`:status}</span></div>`;}).join('');
@@ -183,7 +200,7 @@ function updateUI():void {
     const step=nextIdleStep(state),prepared=preparedCount(state);
     const terminal=!step.action&&!carrying;
     $('#demo-title').textContent=carrying?motionTitle(carrying.plan):terminal?step.title:idlePaused?'Automation paused':step.title;
-    $('#demo-detail').textContent=idlePaused?'Current movements will finish before the pause.':
+    $('#demo-detail').textContent=idlePaused?'All jobs are paused. Santa can still explore.':
       carrying?.plan.kind==='load'?'The elves are stowing gifts. Keep exploring the workshop.':
       carrying?'The crew is preparing the next batch.':step.detail;
     $('#idle-prepared').textContent=`${prepared} / ${ORDERS.length}`;
@@ -218,11 +235,12 @@ function saveIdlePrefs():void{
   try{localStorage.setItem(IDLE_PREFS_KEY,JSON.stringify({speed:idleSpeed,paused:idlePaused}));}catch{/* Optional preference only. */}
 }
 function stopIdleTimer():void{
+  if(pendingTimer)progress=Math.max(progress,Math.min(1,(performance.now()-tickStart)/tickLength));
   clearTimeout(pendingTimer?.timer);
   pendingTimer=undefined;
 }
 function pendingWork(){
-  if(playMode==='idle'&&ready()&&!idlePaused&&!carrying&&!document.hidden)return workshopStep(state);
+  if(((playMode==='idle'&&!idlePaused)||autoRunning)&&ready()&&!document.hidden)return workshopStep(state);
 }
 /** Walking and conversations leave an existing workshop deadline intact. */
 function scheduleIdle():void{
@@ -231,12 +249,15 @@ function scheduleIdle():void{
   const key=step.action.type;
   if(pendingTimer?.key===key)return;
   stopIdleTimer();
+  tickLength=idleDelay(step,idleSpeed);
+  tickStart=performance.now()-tickLength*progress;
+  scheduleFrame();
   const timer=setTimeout(()=>{
-    pendingTimer=undefined;
+    pendingTimer=undefined;progress=0;
     const current=pendingWork();
     if(!current||current.action.type!==key){scheduleIdle();return;}
-    if(!run(current.action)){idlePaused=true;saveIdlePrefs();updateUI();}
-  },idleDelay(step,idleSpeed));
+    if(!run(current.action)){autoRunning=false;idlePaused=true;saveIdlePrefs();updateUI();}
+  },tickLength*(1-progress));
   pendingTimer={key,timer};
 }
 function setIdleSpeed(speed:IdleSpeed):void{
@@ -248,7 +269,7 @@ function toggleIdlePause():void{
   report(idlePaused?'Automation paused. Resume when ready.':'Automation resumed.');
   updateUI();
 }
-function stopAuto():void {if(autoTimer)clearInterval(autoTimer);autoTimer=undefined;}
+function stopAuto():void {if(autoRunning)stopIdleTimer();autoRunning=false;}
 function updateInteraction():void{
   nearestElf=canInteract()?nearbyElf(state):undefined;
   nearestGift=canInteract()&&world?nearbyGift(world,state):undefined;
@@ -398,6 +419,11 @@ function integrateWalk(ms:number):void{
 function renderTick(time:number):void{
   cameraRAF=0;
   if(carrying)tickPresentation(time);
+  if(crew&&pendingTimer&&!reducedMotion.matches&&time-lastPaint>=50){
+    lastPaint=time;
+    progress=Math.min(1,Math.max(0,(time-tickStart)/tickLength));
+    projectView();
+  }
   if(walkingSince!==undefined&&movementAllowed()){
     if(time>previousTick){
       integrateWalk(time-previousTick);
@@ -410,7 +436,7 @@ function renderTick(time:number):void{
     if(!fixedCamera())cameraDirty=true;
   }
   if(cameraDirty){cameraDirty=false;updateCamera();}
-  if(carrying||walkingSince!==undefined)scheduleFrame();
+  if(carrying||walkingSince!==undefined||(crew&&pendingTimer&&!reducedMotion.matches))scheduleFrame();
 }
 function step(direction:Direction):void{
   run(fixedCamera()?{type:'walk',direction}:{type:'walk',direction,viewHeading:yaw});
@@ -447,8 +473,7 @@ function stopWalking():void{
 function projectView():void {
   if(!world||!view)return;
   try{
-    // During a carry only the player pose and priorities can change independently.
-    const base=carrying?.plan.after??frame(world,state);
+    const base=crew?.at(reducedMotion.matches?0:progress)??carrying?.plan.after??frame(world,state);
     displayed=composePresentation(base,carrying,undefined,cameraMode==='first');
     drawPlayer(walkingSince!==undefined);
     renderError=false;$('#viewport-error').hidden=true;
@@ -504,12 +529,19 @@ function run(action:Action):boolean {
     persist(result.state);state=result.state;
     const status=phase(state);
     const message=status==='won'?'All presents loaded. Merry Christmas!':status==='lost'?'Not enough time to finish the mission. Start a new mission to try again.':result.message;
-    if(action.type!=='walk'){history.unshift(result.message,...result.events.slice().reverse());history.splice(12);report(message);}else if($('#message').classList.contains('error'))report('Walking through Santa’s workshop.');
+    if(action.type!=='walk'&&action.type!=='tick'){history.unshift(result.message,...result.events.slice().reverse());history.splice(12);report(message);}else if(action.type==='walk'&&$('#message').classList.contains('error'))report('Walking through Santa’s workshop.');
+    if(action.type==='tick'&&result.events.length){
+      history.unshift(...result.events.slice().reverse());history.splice(12);report(status==='playing'?history[0]:message);
+    }
     $('#save-status').textContent='Mission saved locally';
     // Commit first. These temporary poses only visualize the accepted transition; exports and saves stay canonical.
-    if(world&&action.type!=='priority'&&action.type!=='walk'){
-      try{const plan=planCarry(world,before,state,action)??planMotion(world,before,state,action);if(plan)beginCarry(plan);}
-      catch(error){console.error('Presentation motion unavailable; showing committed state.',error);}
+    if(action.type==='tick')refreshCrew(before);
+    else if(action.type==='shift'||action.type==='load'){
+      progress=0;refreshCrew();
+      if(world&&!crew&&!Object.values(before.jobs).some(j=>j?.transfer)){
+        try{const plan=planCarry(world,before,state,action)??planMotion(world,before,state,action);if(plan)beginCarry(plan);}
+        catch(error){console.error('Presentation motion unavailable; showing committed state.',error);}
+      }
     }
     projectView();if(!fixedCamera())updateCamera();updateUI();return true;
   }catch(error){const message=error instanceof Error?error.message:'Action failed.';report(message,true);if(interaction)$('#interaction-result').textContent=message;return false;}
@@ -545,12 +577,12 @@ async function runDemo():Promise<void>{
 function setPlayMode(mode:PlayMode):void{
   if(activeDemo||carrying)return;
   stopIdleTimer();stopAuto();playMode=mode;root.dataset.playMode=mode;if(mode==='idle'){idlePaused=false;saveIdlePrefs();}
-  closeInteraction();updateUI();
+  progress=0;refreshCrew();projectView();closeInteraction();updateUI();
   report(mode==='idle'?'Elves work automatically. Walk freely or adjust their pace.':mode==='demo'?'Prepare gifts and load the sleigh.':'Set priorities, advance shifts and load the sleigh.');
 }
 function resetMission():void{
   if(!confirm('Start a new Christmas Eve mission? This will replace the local save.'))return;
-  try{stopIdleTimer();stopAuto();idlePaused=false;saveIdlePrefs();const next=initialState();clearMovement();save(localStorage,next);savedState=state=next;yaw=state.heading;pitch=0;closeInteraction();blocked=false;history.length=0;report(playMode==='idle'?'New mission started. Automation is running.':'New mission started. Ask the elves to prepare gifts.');$('#save-status').textContent='Mission saved locally';projectView();updateCamera();updateUI();}
+  try{stopIdleTimer();stopAuto();idlePaused=false;saveIdlePrefs();const next=initialState();clearMovement();save(localStorage,next);savedState=state=next;yaw=state.heading;pitch=0;closeInteraction();blocked=false;history.length=0;progress=0;refreshCrew();report(playMode==='idle'?'New mission started. Automation is running.':'New mission started. Ask the elves to prepare gifts.');$('#save-status').textContent='Mission saved locally';projectView();updateCamera();updateUI();}
   catch(error){report('Could not reset the local save.',true);console.error(error);}
 }
 root.addEventListener('click',event=>{
@@ -571,7 +603,9 @@ root.addEventListener('click',event=>{
   switch(button.dataset.command){
     case 'demo-next':if(playMode==='idle')resetMission();else void runDemo();break;
     case 'shift':case 'load':run({type:button.dataset.command});break;
-    case 'auto':if(autoTimer)stopAuto();else autoTimer=setInterval(()=>{if(!document.hidden&&canOperate({type:'shift'}))run({type:'shift'});},1300);updateUI();break;
+    case 'auto':
+      if(autoRunning)stopAuto();else autoRunning=true;
+      refreshCrew();projectView();updateUI();break;
     case 'talk':openElf();break;
     case 'inspect':openGift();break;
     case 'close-interaction':closeInteraction();break;
@@ -652,7 +686,7 @@ window.addEventListener('keydown',event=>{
   lastWalk=performance.now();
 });
 window.addEventListener('keyup',event=>releaseMovement(event.key.toLowerCase()));
-reducedMotion.addEventListener('change',clearMovement);
+reducedMotion.addEventListener('change',()=>{clearMovement();scheduleFrame();});
 window.addEventListener('blur',()=>{clearMovement();});
 window.addEventListener('storage',e=>{if(e.key===STORAGE_KEY){stopIdleTimer();stopAuto();demoGeneration++;activeDemo=undefined;blocked=true;clearMovement();endCarry();report('The mission changed in another tab. Reload before continuing.',true);updateUI();}});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){stopIdleTimer();clearMovement();}else {if(carrying)carrying.painted=performance.now();scheduleIdle();}});
@@ -674,7 +708,7 @@ async function start():Promise<void>{
     try{savedState=state=restore(localStorage);if(state.revision)report('Saved mission restored. Continue operating the supply hub.');}
     catch(error){blocked=true;report('The saved mission is invalid or inaccessible. Use New mission to reset it.',true);$('#save-status').textContent='Local save unavailable';console.error(error);}
     yaw=state.heading;pitch=0;
-    view=createViewport($('#viewport'),frame(world,state,cameraMode==='first'));switchCamera(cameraMode);
+    refreshCrew();view=createViewport($('#viewport'),frame(world,state,cameraMode==='first'));switchCamera(cameraMode);
   }catch(error){
     renderError=true;const el=$('#viewport-error');el.hidden=false;el.textContent='Could not initialize the OI WebGL viewport. Enable hardware acceleration or try another browser.';console.error(error);
     if(!world)report(error instanceof Error?error.message:'World declaration failed validation. Mission cannot start.',true);

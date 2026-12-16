@@ -33,12 +33,12 @@ function client(){
 }
 export type ProductionState={
   stages:Record<string,string>;received:string[];minutes:number;
-  jobs:Record<string,{id:string;remaining:number}|null>;priorities:Record<string,string>;
+  jobs:Record<string,{id:string;remaining:number;transfer?:'dispatch'|'loading'}|null>;priorities:Record<string,string>;
 };
-export type Command={kind:'inspect'|'load'|'shift'}|{kind:'travel';cost:number}|
+export type Command={kind:'inspect'|'load'|'shift'|'tick'}|{kind:'travel';cost:number}|
   {kind:'deliver';destination:string}|{kind:'priority';worker:string;priority:string};
 type Result={state:ProductionState;stock:Record<string,number>;batch:string[];
-  events:{id:string;worker:string;started:boolean}[]};
+  events:{id:string;worker:string;started:boolean;transfer?:string|null}[]};
 /** Each plan is isolated. Rust keeps the declaration, never a second mutable save. */
 export function compilePlan(plan:unknown){
   const run=client();

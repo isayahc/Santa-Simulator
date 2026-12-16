@@ -20,6 +20,13 @@ pub struct Plan {
     shift: u32,
     load: u32,
     deliver: u32,
+    #[serde(default)]
+    transport: Option<Transport>,
+}
+#[derive(Deserialize)]
+struct Transport {
+    dispatch: u32,
+    loading: u32,
 }
 #[derive(Deserialize)]
 struct Shipment {
@@ -51,6 +58,14 @@ struct Step {
 struct Job {
     id: String,
     remaining: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    transfer: Option<Transfer>,
+}
+#[derive(Deserialize, Serialize, Clone, Copy, PartialEq)]
+#[serde(rename_all = "camelCase")]
+enum Transfer {
+    Dispatch,
+    Loading,
 }
 #[derive(Deserialize, Serialize)]
 pub struct State {
@@ -71,6 +86,7 @@ pub struct Request {
 enum Command {
     Inspect,
     Shift,
+    Tick,
     Load,
     Deliver { destination: String },
     Travel { cost: u32 },
@@ -133,6 +149,10 @@ impl Plan {
             || self.shift > self.minutes
             || self.load == 0
             || self.deliver == 0
+            || self
+                .transport
+                .as_ref()
+                .is_some_and(|t| t.dispatch == 0 || t.loading == 0)
         {
             return Err("Invalid plan limits".into());
         }
@@ -203,13 +223,21 @@ impl Plan {
                     .any(|o| o.product == p || o.destination == p)
             }
     }
+    fn reserved(&self, s: &State) -> usize {
+        s.jobs
+            .values()
+            .flatten()
+            .filter(|j| j.transfer == Some(Transfer::Loading))
+            .count()
+    }
     // A save has no stock counters. Replay receipts and reservations from its stages.
     fn inspect(&self, s: &State) -> Result<Stock> {
         if s.minutes > self.minutes
             || s.jobs.len() != self.workers.len()
             || s.priorities.len() != self.workers.len()
             || s.stages.len() != self.orders.len()
-            || s.stages.values().filter(|&v| *v == self.cargo).count() > self.capacity
+            || s.stages.values().filter(|&v| *v == self.cargo).count() + self.reserved(s)
+                > self.capacity
         {
             return Err("Invalid state dimensions".into());
         }
@@ -232,8 +260,33 @@ impl Plan {
                 return Err("Invalid priority".into());
             }
             if let Some(j) = s.jobs.get(&w.id).ok_or("Missing worker")? {
-                if j.remaining == 0 || j.remaining > w.duration || !claimed.insert(&j.id) {
+                let limit = match j.transfer {
+                    None => w.duration,
+                    Some(kind) => {
+                        let times = self
+                            .transport
+                            .as_ref()
+                            .ok_or("Missing transport declaration")?;
+                        match kind {
+                            Transfer::Dispatch if w.process == self.steps.last().unwrap().id => {
+                                times.dispatch
+                            }
+                            Transfer::Loading
+                                if s.stages
+                                    .get(&j.id)
+                                    .is_some_and(|stage| stage == self.input(self.steps.len())) =>
+                            {
+                                times.loading
+                            }
+                            _ => return Err("Invalid transfer assignment".into()),
+                        }
+                    }
+                };
+                if j.remaining == 0 || j.remaining > limit || !claimed.insert(&j.id) {
                     return Err("Invalid job".into());
+                }
+                if j.transfer == Some(Transfer::Loading) {
+                    continue;
                 }
                 if let Some(i) = self.step(w) {
                     if s.stages.get(&j.id) != Some(&self.steps[i].active) {
@@ -266,7 +319,7 @@ impl Plan {
         }
         Ok(stock)
     }
-    fn minute(&self, s: &mut State, events: &mut Vec<Value>) -> Result<()> {
+    fn minute(&self, s: &mut State, events: &mut Vec<Value>, autonomous: bool) -> Result<()> {
         s.minutes -= 1;
         for w in &self.workers {
             let slot = s.jobs.get_mut(&w.id).unwrap();
@@ -275,12 +328,19 @@ impl Plan {
                 if j.remaining > 0 {
                     continue;
                 }
-                if let Some(i) = self.step(w) {
+                if j.transfer == Some(Transfer::Loading) {
+                    s.stages.insert(j.id.clone(), self.cargo.clone());
+                } else if let Some(i) = self.step(w) {
+                    if autonomous && i + 1 == self.steps.len() && j.transfer.is_none() {
+                        j.transfer = Some(Transfer::Dispatch);
+                        j.remaining = self.transport.as_ref().unwrap().dispatch;
+                        continue;
+                    }
                     s.stages.insert(j.id.clone(), self.steps[i].output.clone());
                 } else {
                     s.received.push(j.id.clone());
                 }
-                events.push(json!({"worker":w.id,"id":j.id,"started":false}));
+                events.push(json!({"worker":w.id,"id":j.id,"started":false,"transfer":j.transfer}));
                 *slot = None;
             }
         }
@@ -327,9 +387,40 @@ impl Plan {
                 Some(Job {
                     id: id.clone(),
                     remaining: w.duration,
+                    transfer: None,
                 }),
             );
             events.push(json!({"worker":w.id,"id":id,"started":true}));
+        }
+        // Give station work first refusal. Only free workers can claim ready stock.
+        if autonomous {
+            let mut space = self.capacity
+                - self.reserved(s)
+                - s.stages.values().filter(|v| **v == self.cargo).count();
+            for w in &self.workers {
+                if space == 0 {
+                    break;
+                }
+                if s.jobs[&w.id].is_some() {
+                    continue;
+                }
+                let Some(o) = self.orders.iter().find(|o| {
+                    s.stages[&o.id] == self.input(self.steps.len())
+                        && !s.jobs.values().flatten().any(|j| j.id == o.id)
+                }) else {
+                    break;
+                };
+                s.jobs.insert(
+                    w.id.clone(),
+                    Some(Job {
+                        id: o.id.clone(),
+                        remaining: self.transport.as_ref().unwrap().loading,
+                        transfer: Some(Transfer::Loading),
+                    }),
+                );
+                space -= 1;
+                events.push(json!({"worker":w.id,"id":o.id,"started":true,"transfer":"loading"}));
+            }
         }
         Ok(())
     }
@@ -340,9 +431,16 @@ impl Plan {
         let mut batch = vec![];
         let cost = match req.action {
             Command::Inspect => 0,
+            Command::Tick => {
+                if self.transport.is_none() || s.minutes == 0 {
+                    return Err("Cannot tick this plan".into());
+                }
+                self.minute(&mut s, &mut events, true)?;
+                0
+            }
             Command::Shift => {
                 for _ in 0..self.shift.min(s.minutes) {
-                    self.minute(&mut s, &mut events)?
+                    self.minute(&mut s, &mut events, false)?
                 }
                 0
             }
@@ -352,6 +450,9 @@ impl Plan {
             }
             Command::Travel { cost } => cost,
             Command::Load => {
+                if self.reserved(&s) != 0 {
+                    return Err("Loads already in progress".into());
+                }
                 let space = self.capacity - s.stages.values().filter(|&v| *v == self.cargo).count();
                 for o in &self.orders {
                     if batch.len() < space && s.stages[&o.id] == self.input(self.steps.len()) {

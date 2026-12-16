@@ -5,14 +5,14 @@ import type { MaterialCounts, Material, ElfRole, Vec3 } from './scenario.ts';
 
 import type { Command, ProductionState } from './runtime.ts';
 export type GiftStatus=string;
-type Job={id:string;remaining:number};
+type Job=ProductionState['jobs'][string];
 export type GameState={
   schema:2;scenario:string;revision:number;location:string;minutes:number;player:Vec3;heading:number;
-  gifts:Record<string,GiftStatus>;received:string[];jobs:Record<ElfRole,Job|null>;
+  gifts:Record<string,GiftStatus>;received:string[];jobs:Record<ElfRole,Job>;
   priorities:Record<ElfRole,string>;
 };
 export type Direction='north'|'south'|'west'|'east';
-export type Action={type:'shift'}|{type:'load'}|{type:'walk';direction:Direction;viewHeading?:number}|{type:'priority';role:ElfRole;priority:string;via?:'nearby'};
+export type Action={type:'tick'}|{type:'shift'}|{type:'load'}|{type:'walk';direction:Direction;viewHeading?:number}|{type:'priority';role:ElfRole;priority:string;via?:'nearby'};
 export type Outcome={state:GameState;message:string;events:string[]};
 export function priorityOptions(role:ElfRole):{id:string;label:string}[]{
   const worker=ELVES.find(e=>e.role===role);
@@ -64,10 +64,11 @@ export function validateState(value:unknown):GameState{
   return {schema:2,scenario:SCENARIO_VERSION,revision:s.revision,location:s.location,player:[...s.player],heading:s.heading,
     ...fields(move(s,{kind:'inspect'}).state)};
 }
-function describe(event:{worker:string;id:string;started:boolean}):string{
+function describe(event:{worker:string;id:string;started:boolean;transfer?:string|null}):string{
   const w=ELVES.find(e=>e.role===event.worker)!;
   const order=ORDERS.find(o=>o.id===event.id);
   if(!order)return w.name+(event.started?' started receiving ':' stocked ')+event.id+'.';
+  if(event.transfer==='loading')return w.name+(event.started?' is loading ':' loaded ')+order.recipient+"'s gift.";
   const verb=event.started?'started':STEPS.find(step=>step.id===w.process)!.completed;
   return w.name+' '+verb+' '+order.recipient+"'s "+order.name.toLowerCase()+'.';
 }
@@ -116,6 +117,7 @@ export function applyAction(before:GameState,action:Action):Outcome{
     return result.batch;
   }
   switch(action.type){
+    case 'tick':commit({kind:'tick'});message='Workshop advanced one minute.';break;
     case 'shift':commit({kind:'shift'});message=`Advanced the workshop by ${before.minutes-s.minutes} minutes.`;break;
     case 'priority':{
       const option=priorityOptions(action.role).find(o=>o.id===action.priority);

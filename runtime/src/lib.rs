@@ -83,4 +83,37 @@ mod tests {
         assert_eq!(loaded["stock"], json!({"oak":0,"wax":0,"dowel":0}));
         assert_eq!(loaded["batch"], json!(["A"]));
     }
+
+    #[test]
+    fn autonomous_transfers_reserve_the_only_cargo_slot() {
+        let mut plan: Value =
+            serde_json::from_str(include_str!("../../scenarios/furniture.json")).unwrap();
+        plan["transport"] = json!({"dispatch": 2, "loading": 7});
+        let mut state = dispatch(0, &plan.to_string()).unwrap();
+        let mut saw_overlap = false;
+        let mut saw_reservation = false;
+        for _ in 0..25 {
+            let next = dispatch(1, &json!({"kind":"tick","state":state}).to_string()).unwrap();
+            state = next["state"].clone();
+            let jobs = state["jobs"].as_object().unwrap();
+            let loads = jobs
+                .values()
+                .filter(|job| job["transfer"] == "loading")
+                .count();
+            let aboard = state["stages"]
+                .as_object()
+                .unwrap()
+                .values()
+                .filter(|v| **v == "truck")
+                .count();
+            assert!(loads + aboard <= 1);
+            if loads == 1 {
+                saw_reservation = true;
+                assert!(dispatch(1, &json!({"kind":"load","state":state}).to_string()).is_err());
+                saw_overlap |= jobs.values().any(|job| job["transfer"] == "dispatch");
+            }
+        }
+        assert!(saw_reservation && saw_overlap);
+        assert_eq!(state["stages"], json!({"A":"truck","B":"ready"}));
+    }
 }

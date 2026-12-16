@@ -37,13 +37,17 @@ try{
   await demo.locator('#idle-pause').click();
   await demo.locator('#viewport[data-carrying="dispatch"]').waitFor({timeout:30000});
   assert.equal(await demo.locator('#camera-label').innerText(),'Workshop');
-  const motionRevision=await revision();
+  const readState=()=>demo.evaluate(key=>JSON.parse(localStorage.getItem(key)!),STORAGE_KEY);
+  const dispatch=await readState();
   await demo.waitForTimeout(1800);
-  assert.equal(await revision(),motionRevision);
+  const advanced=await readState();
+  assert.ok(advanced.minutes<dispatch.minutes);
+  assert.equal(advanced.jobs.packer.id,dispatch.jobs.packer.id);
+  assert.ok(advanced.jobs.packer.remaining<dispatch.jobs.packer.remaining);
+  assert.notDeepEqual(advanced.jobs.maker,dispatch.jobs.maker);
   assert.equal(await demo.locator('#viewport[data-carrying=dispatch]').count(),1);
   // Real-speed overlap: Santa moves with keyboard and touch/button controls while
-  // the same warehouse clip keeps playing, without starting a second logistics action.
-  const readState=()=>demo.evaluate(key=>JSON.parse(localStorage.getItem(key)!),STORAGE_KEY);
+  // other jobs advance independently during the same dispatch.
   const originState=await readState();
   assert.equal(await demo.locator('[data-walk="south"]').isEnabled(),true);
   await demo.keyboard.down('s');
@@ -52,7 +56,7 @@ try{
   await demo.keyboard.up('s');
   await demo.locator('#viewport[data-walking]').waitFor({state:'detached',timeout:15000});
   assert.equal(await demo.locator('#viewport[data-carrying=dispatch]').count(),1);
-  const moved=await readState();assert.deepEqual(moved.gifts,originState.gifts);assert.equal(moved.minutes,originState.minutes);
+  const moved=await readState();assert.ok(moved.minutes<originState.minutes);assert.equal(moved.jobs.packer.id,originState.jobs.packer.id);
   // The onscreen walk pad also works during the carry, including Santa POV.
   await demo.locator('[data-camera="first"]').click();
   const padBox=await demo.locator('[data-walk="south"]').boundingBox();assert.ok(padBox);
@@ -70,13 +74,19 @@ try{
   await demo.waitForTimeout(400);
   assert.equal(await demo.locator('#camera-label').innerText(),'Workshop');
   await demo.screenshot({path:'test-results/santa-idle-running.png',fullPage:true});
+  const frozen=await readState();
+  await demo.reload();await demo.locator('#idle-pause:enabled').waitFor();
+  assert.deepEqual(await readState(),frozen);
   await demo.emulateMedia({reducedMotion:'reduce'});
-  await demo.locator('#viewport[data-carrying]').waitFor({state:'detached'});
   await demo.locator('#idle-pause').click();
   await demo.locator('#fullscreen-button').click();
   await demo.locator('#game-scene.is-fullscreen').waitFor();
   assert.equal(await demo.locator('#game-scene #idle-controls').isVisible(),true);
-  await demo.waitForFunction(()=>document.querySelector('#loaded')?.textContent?.trim()==='10 / 10',{},{timeout:90000});
+  await demo.locator('#viewport[data-transfers="3"]').waitFor({timeout:45000});
+  const concurrent:ReturnType<typeof initialState>=await readState();
+  assert.ok(count(concurrent,'sleigh')<CAPACITY);
+  assert.equal(new Set(Object.values(concurrent.jobs).map(j=>j!.id)).size,3);
+  await demo.waitForFunction(()=>document.querySelector('#loaded')?.textContent?.trim()==='10 / 10',{},{timeout:130000});
   assert.match(await demo.locator('#demo-title').innerText(),/Sleigh loaded!/);
   await demo.locator('#fullscreen-button').click();
   await demo.waitForFunction(()=>!document.querySelector('#game-scene')!.classList.contains('is-fullscreen'));
@@ -95,9 +105,10 @@ try{
     await demo.reload();await demo.locator('#idle-pause:enabled').waitFor();
   };
   await seed(remote);
+  await demo.locator('[data-idle-speed="4"]').click();
   await demo.locator('#viewport[data-carrying="loading"]').waitFor();
   assert.deepEqual((await readState()).player,remote.player);
-  assert.equal(count(await readState(),'sleigh'),CAPACITY);
+  assert.equal(count(await readState(),'sleigh'),0);
   assert.equal(await demo.locator('#viewport[data-journey]').count(),0);
   await demo.keyboard.down('s');
   await demo.locator('#viewport[data-carrying="loading"][data-walking]').waitFor();
@@ -106,7 +117,7 @@ try{
   assert.notDeepEqual((await readState()).player,remote.player);
   await demo.screenshot({path:'test-results/santa-independent-workshop.png',fullPage:true});
   await demo.emulateMedia({reducedMotion:'reduce'});
-  await demo.locator('#viewport[data-carrying]').waitFor({state:'detached'});
+  await demo.locator('#viewport[data-carrying]').waitFor({state:'detached',timeout:70000});
   const finished=await readState();
   await demo.keyboard.press('w');
   assert.notDeepEqual((await readState()).player,finished.player);
@@ -164,6 +175,14 @@ try{
   await demo.waitForFunction(()=>!document.querySelector('#game-scene')!.classList.contains('is-fullscreen'));
   await demo.evaluate(()=>delete (document as unknown as Record<string,unknown>).fullscreenEnabled);
   assert.deepEqual(demoErrors,[]);
+  // Detailed automation resumes the very same concurrent snapshot.
+  await demo.evaluate(({key,value})=>localStorage.setItem(key,JSON.stringify(value)),{key:STORAGE_KEY,value:concurrent});
+  await demo.goto(base+'/?mode=detailed'+(query?'&layout=forma':''));
+  await demo.locator('[data-command="auto"]:enabled').click();
+  await demo.waitForFunction(({key,minutes})=>JSON.parse(localStorage.getItem(key)!).minutes<minutes,
+    {key:STORAGE_KEY,minutes:concurrent.minutes});
+  await demo.locator('[data-command="auto"]').click();
+  assert.ok((await readState()).minutes<concurrent.minutes);
   // Reuse the page for the single-process Linux headless shell; clear the completed save first.
   await demo.evaluate(()=>localStorage.clear());
   const page=demo;await page.setViewportSize({width:1360,height:1050});

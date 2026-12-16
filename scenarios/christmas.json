@@ -6,6 +6,7 @@
     "minutes": 180,
     "shift": 5,
     "load": 2,
+    "transport": {"dispatch": 10, "loading": 18},
     "capacity": 10,
     "initial": "unmade",
     "cargo": "sleigh"
@@ -427,7 +428,6 @@
     }
   },
   "schedule": {
-    "load": 1800,
-    "shift": 2800
+    "minute": 2800
   }
 }

@@ -59,9 +59,9 @@ test('concurrent Santa walk and elf carry preserve independent poses, revision a
 test('exploration keeps production running but never automatically repositions Santa',()=>{
   let s=initialState();s=applyAction(s,{type:'walk',direction:'south'}).state;
   const origin=s.player;
-  for(let i=0;i<40;i++){
+  for(let i=0;i<180;i++){
     const step=nextIdleStep(s);if(!step.action)break;
-    assert.ok(['shift','load'].includes(step.action.type));
+    assert.equal(step.action.type,'tick');
     s=applyAction(s,step.action).state;assert.deepEqual(s.player,origin);
   }
   assert.equal(count(s,'sleigh'),10);
