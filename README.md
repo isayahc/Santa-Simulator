@@ -19,7 +19,7 @@ Open the URL printed by Vite (normally `http://127.0.0.1:5173`).
 
 The elves receive materials, assemble toys, wrap gifts and load the sleigh. Santa stays wherever you leave him, even when the last gift is loaded.
 
-Use **WASD**, the arrow keys or the walk pad to explore while the crew works. **Pause** stops new tasks and lets active movements finish. **1×**, **2×** and **4×** shorten waits between jobs while preserving walking speed. Preferences survive reload. Automation runs only in a visible tab.
+Hold **WASD**, the arrow keys or a walk pad button to move at 1 m/s. Release to stop. Movement follows the camera as you turn. Diagonal input keeps the same speed. Reduced motion keeps individual steps. **Pause** stops new tasks and lets active movements finish. **1×**, **2×** and **4×** shorten waits between jobs while preserving walking speed. Preferences survive reload. Automation runs only in a visible tab.
 
 Use **Guided** for two steps or **Detailed** for individual controls. All three modes share the same saved mission.
 
@@ -41,7 +41,7 @@ Switch to **Detailed** in the header (or open `/?mode=detailed`) to use the full
 
 The six supplier lots contain exactly enough materials for ten orders. Wooden toys consume two wood and one paint. Teddy bears consume two cloth and one stuffing. Wrapping consumes one paper and one ribbon per gift. Workers reserve inputs at job start. Shifts and loading spend simulated time. Walking and priority changes are free.
 
-The mission is saved in local storage after each accepted action. Use **New mission** to restart. **Export OI scene** downloads a portable observation of the current world for use in OI/FormaRust.
+Workshop actions save immediately. Continuous walking saves every half second and when you stop, leave the tab or lose focus. Use **New mission** to restart. **Export OI scene** downloads a portable observation of the current world for use in OI/FormaRust.
 
 ## Editing the scenario
 
@@ -60,10 +60,10 @@ For example, moving the packing station changes the bench, worker poses, routing
 
 ## Runtime boundaries
 
-- The browser loads [FormaRust](https://github.com/Mapped-Assembly/FormaRust/tree/0afaac9fdaeaa5d9506420458e1425f3cecbd756) through the compiled WASM module on every launch. Its `forma-core` importer validates the OI document and returns native placements. One active workshop is bound at startup. The OpenIndustries SDK loads geometry and displays projected poses.
+- The browser loads [FormaRust](https://github.com/Mapped-Assembly/FormaRust/tree/0afaac9fdaeaa5d9506420458e1425f3cecbd756) through the compiled WASM module on every launch. Its `forma-core` importer validates the OI document and returns native placements. One active workshop is bound at startup. The OpenIndustries SDK loads geometry and displays projected poses. The [viewport](src/viewport.ts) uses the pinned OpenIndustries 0.2.0 source modules for world creation, pose updates and camera depth. Check those internal imports when upgrading the SDK.
 - [The production extension](runtime/src/production.rs) lives in this repository. It runs ordered transformations, selects feasible jobs using priorities, accounts for receipts and reservations, and applies loading, destination matching and time charges. This logistics API is specific to this consumer. The pinned upstream runtime supplies scene operations.
 - [The host](src/game.ts) validates player movement, distance and location and owns the save revision. It passes the production fields of the same snapshot through Rust for each operation. Rust retains only the plan. The local save contains no independent stock counters or animation state.
-- The idle and guided planners request actions. OI interpolates the resulting frames through the presentation layer. Walks and carries use separate display tracks, with no writes back into inventory or the layout.
+- The idle and guided planners request actions. OI interpolates the resulting frames through the presentation layer. Walking and carrying share a display loop. Only player input changes Santa’s position. The renderer reuses the same geometry throughout the mission.
 
 [The furniture fixture](scenarios/furniture.json) is a second production plan with a different workforce, three steps, two products and a one-order truck. Native Rust and browser-module tests exercise it without any Christmas process IDs. It covers the logistics contract only. The playable UI, controls and animation rig remain Christmas-specific.
 

@@ -84,6 +84,27 @@ export function canTalkToElf(s:GameState,role:ElfRole):boolean{
 export function nearbyElf(s:GameState):ElfRole|undefined{
   return ELVES.filter(e=>canTalkToElf(s,e.role)).sort((a,b)=>distance(s.player,elfPosition(s,a.role))-distance(s.player,elfPosition(s,b.role)))[0]?.role;
 }
+// The player owns only their pose. Walking never schedules production or spends mission time.
+function walkDistance(s:GameState,directions:Iterable<Direction>,meters:number,viewHeading?:number):GameState{
+  const keys=new Set(directions);
+  const right=Number(keys.has('east'))-Number(keys.has('west'));
+  const forward=Number(keys.has('north'))-Number(keys.has('south'));
+  if(!meters||(!right&&!forward))return s;
+  if(viewHeading!==undefined&&!Number.isFinite(viewHeading))throw new Error('Invalid view heading.');
+  const bearing=(viewHeading??180)-Math.atan2(right,forward)*180/Math.PI;
+  const [dx,,dz]=directionFromAngles(bearing);
+  const coordinate=(n:number)=>Math.round(n*1e10)/1e10;
+  const target:Vec3=[coordinate(s.player[0]+dx*meters),0,coordinate(s.player[2]+dz*meters)];
+  if(!canTraverse(s.player,target,s.location))return s;
+  return {...s,player:target,heading:normalizeHeading(viewHeading??bearing),revision:s.revision+1};
+}
+
+/** Integrate held input once per display frame. Discard long stalls rather than jumping ahead. */
+export function advanceWalk(s:GameState,directions:Iterable<Direction>,elapsedMs:number,viewHeading?:number):GameState{
+  if(!Number.isFinite(elapsedMs)||elapsedMs<=0)return s;
+  return walkDistance(s,directions,MOVEMENT.walkSpeed*Math.min(100,elapsedMs)/1000,viewHeading);
+}
+
 export function applyAction(before:GameState,action:Action):Outcome{
   const s=validateState(before);
   if(phase(s)!=='playing'&&action.type!=='walk')throw new Error('This mission has ended.');
@@ -104,20 +125,10 @@ export function applyAction(before:GameState,action:Action):Outcome{
       message=`${ELVES.find(e=>e.role===action.role)!.name} will prioritize ${option.label.toLowerCase()} on the next available job.`;break;
     }
     case 'walk':{
-      const dirs={north:[0,-1,180],south:[0,1,0],west:[-1,0,270],east:[1,0,90]} as const;
-      const d=dirs[action.direction];if(!d)throw new Error('Unknown walking direction.');
-      let dx:number=d[0],dz:number=d[1],heading:number=d[2];
-      // In character views, the same four inputs mean forward/back/strafe relative to the camera.
-      if(action.viewHeading!==undefined){
-        if(!Number.isFinite(action.viewHeading))throw new Error('Invalid view heading.');
-        heading=normalizeHeading(action.viewHeading);
-        const offset={north:0,south:180,west:90,east:-90}[action.direction];
-        const vector=directionFromAngles(heading+offset);dx=vector[0];dz=vector[2];
-      }
-      const target:Vec3=[Math.round((s.player[0]+dx*WALK_STEP)*100)/100,0,Math.round((s.player[2]+dz*WALK_STEP)*100)/100];
-      // The complete swept step must stay outside the same obstacles used by route planning.
-      if(!canTraverse(s.player,target,s.location))throw new Error('Path blocked. Walk around the obstacle.');
-      s.player=target;s.heading=heading;message='Santa walked through the workshop.';break;
+      const next=walkDistance(s,[action.direction],WALK_STEP,action.viewHeading);
+      if(next===s)throw new Error('Path blocked. Walk around the obstacle.');
+      s.player=next.player;s.heading=next.heading;
+      message='Santa walked through the workshop.';break;
     }
     case 'load':{
       const batch=commit({kind:'load'});

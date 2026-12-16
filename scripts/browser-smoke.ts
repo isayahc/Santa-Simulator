@@ -55,9 +55,13 @@ try{
   const moved=await readState();assert.deepEqual(moved.gifts,originState.gifts);assert.equal(moved.minutes,originState.minutes);
   // The onscreen walk pad also works during the carry, including Santa POV.
   await demo.locator('[data-camera="first"]').click();
-  await demo.locator('[data-walk="south"]').click();
+  const padBox=await demo.locator('[data-walk="south"]').boundingBox();assert.ok(padBox);
+  await demo.mouse.move(padBox.x+10,padBox.y+10);
+  await demo.mouse.down();
   await demo.locator('#viewport[data-walking]').waitFor();
   assert.equal(await demo.locator('#viewport[data-carrying=dispatch]').count(),1);
+  await demo.waitForTimeout(250);
+  await demo.mouse.up();
   await demo.locator('#viewport[data-walking]').waitFor({state:'detached',timeout:15000});
   assert.ok((await readState()).player[2]<moved.player[2]);
   await demo.locator('[data-camera="workshop"]').click();
@@ -95,8 +99,10 @@ try{
   assert.deepEqual((await readState()).player,remote.player);
   assert.equal(count(await readState(),'sleigh'),CAPACITY);
   assert.equal(await demo.locator('#viewport[data-journey]').count(),0);
-  await demo.keyboard.press('s');
+  await demo.keyboard.down('s');
   await demo.locator('#viewport[data-carrying="loading"][data-walking]').waitFor();
+  await demo.waitForTimeout(150);
+  await demo.keyboard.up('s');
   assert.notDeepEqual((await readState()).player,remote.player);
   await demo.screenshot({path:'test-results/santa-independent-workshop.png',fullPage:true});
   await demo.emulateMedia({reducedMotion:'reduce'});
