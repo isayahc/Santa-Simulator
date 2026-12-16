@@ -1,5 +1,5 @@
 import data from '../scenarios/christmas.json' with {type:'json'};
-import {compilePlan} from './runtime.ts';
+
 
 export type Vec3=[number,number,number];
 export type Material=string;
@@ -73,13 +73,13 @@ for(const q of SHIPMENTS){
 }
 if(CAPACITY<ORDERS.length||ORDERS.some(o=>!o.recipient.trim())||new Set(ORDERS.map(o=>o.recipient)).size!==ORDERS.length)
   throw new Error('Every order requires a unique recipient and space on the sleigh.');
-export const production=compilePlan({
+export const productionPlan={
   // The shared freight ABI requires a separate post-cargo stage even for lines
   // that finish at loading. The workshop exposes only the stages in PIPELINE.
   ...MISSION,goal:'unloaded',deliver:1,materials:MATERIALS.map(m=>m.id),shipments:SHIPMENTS,steps:STEPS,
   workers:ELVES.map(w=>({id:w.role,process:w.process,duration:w.duration})),
   orders:ORDERS.map(o=>({id:o.id,destination:MISSION.cargo,product:o.product})),
-});
+};
 /** Bind the one active workshop to validated native station vectors at startup.
  * Footprints and work poses share those vectors. A rejected edit rolls back as a unit.
  */
@@ -110,10 +110,13 @@ const fixed:Footprint[]=[
   {center:HOLIDAY_TREE,width:2.1,depth:2.1},...HUB_OBSTACLES,
 ];
 /** Fixed geometry and the currently parked sleigh, shared by navigation and reducer validation. */
+export function sleighFootprint():Footprint{
+  const park=WORKSHOP.parking;
+  return {center:[park[0]+1.1,0,park[2]],width:5.3,depth:1.55};
+}
 export function walkObstacles(location:string):Footprint[]{
   if(location!==WORKSHOP.id)throw new Error('Unknown workshop.');
-  const park=WORKSHOP.parking;
-  return [...fixed,{center:[park[0]+1.1,0,park[2]],width:5.3,depth:1.55}];
+  return [...fixed,sleighFootprint()];
 }
 /** Discrete XZ navigation with conservative clearances, not a physical collision engine. */
 export function walkable(p:Vec3,location:string,clearance=.32):boolean{

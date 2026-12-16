@@ -1,9 +1,10 @@
+import {slotPosition} from './routes.ts';
 import {model,terrain,pallet,bench,crate} from './models.ts';
 import type {Asset} from 'open-industries/assets';
 import { loadScene, serializeScene } from 'open-industries/scene';
 import type { Workspace, SceneItem } from 'open-industries/scene';
 import type { ViewportFrame } from 'open-industries/renderer';
-import { ORDERS, ROOM, SCENE_ID, WORKSHOP, MATERIALS, SHIPMENTS, ELVES, STATIONS, SLOTS, STEPS, STATION_DEFS, HOLIDAY_TREE, PRODUCTS, offset, TREE_LOCATIONS, distance } from './scenario.ts';
+import { ORDERS, ROOM, SCENE_ID, WORKSHOP, MATERIALS, SHIPMENTS, ELVES, STATIONS, SLOTS, STEPS, STATION_DEFS, HOLIDAY_TREE, PRODUCTS, TREE_LOCATIONS, distance } from './scenario.ts';
 import type { Vec3 } from './scenario.ts';
 import { initialState, inventory, materialLedger, shipmentStatus, elfPosition } from './game.ts';
 import type { GameState } from './game.ts';
@@ -70,13 +71,7 @@ export function project(world:World, state:GameState):Workspace {
     const status=state.gifts[order.id],wip=i.id.startsWith('wip-');
     const slot=SLOTS[status];
     if(!slot)return {...i,visible:false};
-    const anchor=slot.anchor??STEPS.find(step=>step.active===status)!.station;
-    const base=anchor==='vehicle'?parking:STATIONS[anchor];
-    const n=ORDERS.indexOf(order);
-    const {columns=1,rows=1,spacing=[0,0,0]}=slot;
-    const column=slot.columnFirst?Math.floor(n/rows)%columns:n%columns;
-    const row=slot.columnFirst?n%rows:Math.floor(n/columns)%rows;
-    const position=offset(offset(base,slot.origin),[column*spacing[0],Math.floor(n/(rows*columns))*spacing[1],row*spacing[2]]);
+    const position=slotPosition(order.id,status);
     return {...i,position,visible:wip===(slot.view==='product')};
   });
   return {...world.workspace,items};

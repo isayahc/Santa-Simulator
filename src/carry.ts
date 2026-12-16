@@ -1,3 +1,4 @@
+import {handles,pickupMs,dropMs} from './routes.ts';
 import { MOVEMENT, MISSION, READY, ELVES, ORDERS, PACKING, DISPATCH, FINAL_STEP, SLOTS, WORKSHOP } from './scenario.ts';
 import type { ViewportFrame } from 'open-industries/renderer';
 import type { Action, GameState } from './game.ts';
@@ -35,15 +36,12 @@ export function planCarry(world:World,before:GameState,after:GameState,action:Ac
     const from=loading?position(start,o.id):[PACKING[0]+(i-(selected.length-1)/2)*.58,SLOTS[FINAL_STEP.active].origin[1],PACKING[2]+.12] as Vec3;
     const to=position(end,o.id),homeFrom=position(previous===undefined?start:end,'elf-'+role),homeTo=position(end,'elf-'+role);
     const homeYaw=(previous===undefined?start:end).instances.find(i=>i.id==='elf-'+role)!.pose.rotation[1],endYaw=end.instances.find(i=>i.id==='elf-'+role)!.pose.rotation[1];
-    const pickNear=!loading||from[2]>=DISPATCH[2],dropNear=loading||to[2]>=DISPATCH[2];
-    const pickYaw=pickNear?180:0,dropYaw=dropNear?180:0;
-    const pick=ground(from[0],loading?DISPATCH[2]+(pickNear?1:-1):PACKING[2]+.95);
-    const drop=ground(to[0],loading?WORKSHOP.parking[2]+1.18+lane*.23:DISPATCH[2]+(dropNear?1:-1));
+    const {pick,drop,pickYaw,dropYaw}=handles(from,to,loading,lane);
     // Recompute each leg from the actual start/end positions and the current parked sleigh.
     const approach=findRoute(homeFrom,pick,WORKSHOP.id,ELF_CLEARANCE);
     const route=findRoute(pick,drop,WORKSHOP.id,ELF_CLEARANCE);
     const returnRoute=findRoute(drop,homeTo,WORKSHOP.id,ELF_CLEARANCE);
-    const phases=[walkTime(routeLength(approach),MOVEMENT.elfWalkSpeed),1100,walkTime(routeLength(route),MOVEMENT.elfWalkSpeed),1500,walkTime(routeLength(returnRoute),MOVEMENT.elfWalkSpeed)];
+    const phases=[walkTime(routeLength(approach),MOVEMENT.elfWalkSpeed),pickupMs,walkTime(routeLength(route),MOVEMENT.elfWalkSpeed),dropMs,assigned&&routeLength(returnRoute)<1e-8?0:walkTime(routeLength(returnRoute),MOVEMENT.elfWalkSpeed)];
     const duration=phases.reduce((sum,d)=>sum+d,0),offset=previous??(assigned?0:lane*350);
     ends.set(role,offset+duration);
     return {giftId:o.id,role,from,to,homeFrom,homeTo,start:offset,duration,lane,loading,homeYaw,endYaw,phases,approach,route,returnRoute,pickYaw,dropYaw};
@@ -51,7 +49,7 @@ export function planCarry(world:World,before:GameState,after:GameState,action:Ac
   return {before:start,after:end,moves,loading,kind:loading?'load':'shift',duration:Math.max(...moves.map(m=>m.start+m.duration))};
 }
 function grip(p:Vec3,yaw:number):Vec3{return [p[0]+.56*Math.sin(radians(yaw)),p[1]+.46,p[2]+.56*Math.cos(radians(yaw))];}
-function ground(x:number,z:number):Vec3{return [x,0,z];}
+
 function carryPose(m:Move,t:number):{elf:Vec3;yaw:number;gift:Vec3;grasp:number;stride:number}{
   const {route,pickYaw,dropYaw,phases}=m;
   const pick=route[0],drop=route[route.length-1];

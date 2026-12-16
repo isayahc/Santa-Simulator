@@ -2,40 +2,40 @@ import type { ViewportFrame } from 'open-industries/renderer';
 import type { GameState } from './game.ts';
 import type { World } from './world.ts';
 import { frame } from './world.ts';
-import { MISSION, READY, ELVES, SCHEDULE } from './scenario.ts';
+import { MISSION, READY, ELVES } from './scenario.ts';
 import { planCarry, carryFrame } from './carry.ts';
-import { interpolate } from './motion.ts';
+import { smooth,walkParts } from './motion.ts';
+import { anchorPoint,elfRoute } from './routes.ts';
+import { routePoint,routeLength } from './navigation.ts';
 
-/** Project the assignments in one Rust snapshot. Preview endpoints are never saved. */
-export function crewProjection(world:World,state:GameState,previous?:GameState){
+/** Project Rust jobs from saved endpoints, including mid-route reloads. */
+export function crewProjection(world:World,state:GameState,_previous?:GameState){
   const canonical=frame(world,state);
-  const start=previous?frame(world,previous):canonical;
-  // Completed routes return to the idle pose before a new station assignment.
-  if(previous)for(const i of start.instances){
-    const worker=ELVES.find(e=>'elf-'+e.role===i.id);
-    if(worker&&previous.jobs[worker.role]?.transfer){
-      i.pose={...i.pose,position:worker.idle,rotation:[0,0,0]};
-    }
-  }
+  const stations=ELVES.flatMap(worker=>{
+    const job=state.jobs[worker.role];
+    if(!job?.duration||job.transfer||job.remaining<=worker.duration)return [];
+    const path=elfRoute(anchorPoint(worker.role,state.anchors?.[worker.role]),worker.work);
+    return [{worker,job,path,duration:job.duration-worker.duration}];
+  });
   const tracks=Object.entries(state.jobs).flatMap(([role,job])=>{
     if(!job?.transfer)return [];
     const loading=job.transfer==='loading';
     const jobs={...state.jobs,[role]:null};
-    const endpoint={...state,jobs,gifts:{...state.gifts,[job.id]:loading?MISSION.cargo:READY}};
-    // A loader leaves its idle pose. A dispatcher leaves its wrapping station.
-    const source=loading?{...state,jobs}:state;
-    const plan=planCarry(world,source,endpoint,{type:loading?'load':'shift'},role)!;
-    const duration=MISSION.transport[job.transfer];
+    const anchors={...state.anchors,[role]:(loading?'load:':'dispatch:')+job.id};
+    const endpoint={...state,jobs,anchors,gifts:{...state.gifts,[job.id]:loading?MISSION.cargo:READY}};
+    const plan=planCarry(world,state,endpoint,{type:loading?'load':'shift'},role)!;
+    const duration=job.duration??MISSION.transport[job.transfer];
     return [{role,job,plan,duration}];
   });
-  return {tracks,at(fraction:number):ViewportFrame{
+  return {tracks,stations,at(fraction:number):ViewportFrame{
     const poses=new Map<string,ViewportFrame['instances'][number]['pose']>();
     const t=Math.max(0,Math.min(1,fraction));
-    // Station transitions are independent of transport, and never overlay the player.
-    if(previous&&t<1){
-      for(const item of interpolate(start,canonical,t*SCHEDULE.minute).instances){
-        if(item.id.startsWith('elf-'))poses.set(item.id,item.pose);
-      }
+    for(const {worker,job,path,duration} of stations){
+      const q=smooth((job.duration!-job.remaining+t)/duration);
+      const item=canonical.instances.find(i=>i.id==='elf-'+worker.role)!;
+      const a=routePoint(path,q),b=routePoint(path,Math.min(1,q+.01));
+      const yaw=q>=.99?180:Math.atan2(b[0]-a[0],b[2]-a[2])*180/Math.PI;
+      poses.set(item.id,{...item.pose,position:a,rotation:[0,yaw,0],parts:walkParts(item,Math.sin(routeLength(path)*q*2*Math.PI/.7))});
     }
     for(const {role,job,plan,duration} of tracks){
       const progress=(duration-job.remaining+t)/duration;

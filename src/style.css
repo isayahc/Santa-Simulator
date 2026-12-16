@@ -71,30 +71,6 @@ footer{text-align:center;font-size:11px;color:#748ba5;padding:18px 0 2px}
 body.game-fullscreen{overflow:hidden}
 #game-scene.is-fullscreen{position:fixed;inset:0;z-index:1000;width:100%;height:100%;height:100dvh;max-width:none;max-height:none;border:0;border-radius:0;display:flex;flex-direction:column;background:#142337}
 #game-scene:fullscreen{width:100%;height:100%;max-width:none;max-height:none}
-#game-scene.is-fullscreen .card-head{flex-shrink:0;padding:10px 16px;gap:10px}
-#game-scene.is-fullscreen .viewport-wrap{flex:1;min-height:0;height:auto}
-#game-scene.is-fullscreen #viewport{position:absolute;inset:0;height:100%;width:100%}
-#game-scene.is-fullscreen .scene-footer{flex-shrink:0;padding:7px 15px}
-#game-scene.is-fullscreen #guided-task{margin:0;border-radius:0;border-width:1px 0 0;flex-shrink:0;padding:10px 16px}
-#game-scene.is-fullscreen #guided-task .demo-progress,#game-scene.is-fullscreen #demo-feedback{display:none}
-#game-scene.is-fullscreen #guided-task h2{font-size:17px}
-#game-scene.is-fullscreen #guided-task .demo-task-body{align-items:center;flex-direction:row}
-#game-scene.is-fullscreen #guided-task .demo-task-body button{width:auto;min-width:130px;padding:10px 15px}
-#game-scene.is-fullscreen .interaction-panel{max-height:calc(100% - 115px);overflow:auto}
-@media(max-width:730px){#game-scene.is-fullscreen .card-head{padding:8px;flex-wrap:wrap}
-#game-scene.is-fullscreen .view-controls{max-width:none;justify-content:flex-start}
-#game-scene.is-fullscreen #guided-task{padding:8px 10px}
-#game-scene.is-fullscreen #guided-task h2{font-size:14px}
-#game-scene.is-fullscreen #guided-task .demo-task-body p{font-size:11px}
-#game-scene.is-fullscreen #guided-task .demo-task-body button{min-width:0;font-size:12px;padding:9px 10px}
-#game-scene.is-fullscreen .scene-footer{font-size:10px;padding:6px 8px;gap:5px}
-#game-scene.is-fullscreen .scene-footer #player-position{width:auto;order:0}}
-@media(max-height:500px){#game-scene.is-fullscreen .card-head{padding:5px 10px}
-#game-scene.is-fullscreen .card-head p,#game-scene.is-fullscreen #demo-detail,#game-scene.is-fullscreen .scene-footer{display:none}
-#game-scene.is-fullscreen #guided-task{padding:5px 10px}
-#game-scene.is-fullscreen .interaction-panel{top:51px;max-height:calc(100% - 65px)}}
-
-/* Do not cover the elf and parcel with the operation caption during a carry. */
 .viewport-wrap:has(#viewport[data-carrying]) .demo-toast{top:12px;right:12px;left:auto;transform:none;max-width:45%;padding:8px 12px;white-space:normal;font-size:12px}
 @media(max-width:730px){.viewport-wrap:has(#viewport[data-carrying]) .demo-toast{top:86px;right:9px;max-width:48%;font-size:10px}}
 /* Idle mode is an always-running mission, with controls concentrated in a single strip. */
@@ -126,3 +102,80 @@ body.game-fullscreen{overflow:hidden}
 #game-scene.is-fullscreen #idle-controls{width:auto;flex:1}
 #game-scene.is-fullscreen #idle-pipeline{grid-template-columns:1fr 1fr}}
 @media(max-height:500px){#game-scene.is-fullscreen #idle-pipeline{display:none!important}}
+
+/* The map and HUD sit above the same edge-to-edge WebGL surface. */
+.mini-map,.flight-stats,#game-scene.is-fullscreen .card-head,#game-scene.is-fullscreen #guided-task{
+  background:#0e202fef;border:1px solid #91bac74a;border-radius:12px;box-shadow:0 5px 18px #07101930
+}
+.mini-map{position:absolute;top:12px;right:12px;width:clamp(128px,22%,204px);z-index:3;overflow:hidden;pointer-events:none}
+#map-toggle{pointer-events:auto;width:100%;display:flex;align-items:center;justify-content:space-between;padding:8px 10px;font-size:11px;border:0;border-radius:0;background:transparent;color:#e2edf6}
+#map-toggle b{color:#93e1ba;font-size:11px}
+#map-toggle[aria-expanded=false] b{font-size:0}
+#map-toggle[aria-expanded=false] b:before{content:'+';font-size:14px}
+#mini-canvas{width:100%;display:block}
+#mini-canvas[hidden],.flight-stats{display:none}
+.viewport-wrap:has(#viewport[data-carrying]) .demo-toast{top:auto;bottom:58px;right:auto;left:50%;transform:translateX(-50%);pointer-events:none}
+#game-scene.is-fullscreen{--x:max(14px,env(safe-area-inset-left));--y:max(14px,env(safe-area-inset-top));--bottom:max(14px,env(safe-area-inset-bottom))}
+#game-scene.is-fullscreen .viewport-wrap,#game-scene.is-fullscreen #viewport{position:absolute;inset:0;width:100%;height:100%}
+#game-scene.is-fullscreen .card-head{position:absolute;top:var(--y);right:var(--x);z-index:6;padding:5px}
+#game-scene.is-fullscreen :is(.card-head>div:first-child,.scene-footer,.hint,.viewport-label,.demo-progress,#demo-feedback,#demo-detail){display:none}
+#game-scene.is-fullscreen .view-controls{max-width:none;flex-wrap:nowrap}
+#game-scene.is-fullscreen .mini-map{top:calc(var(--y) + 58px);right:var(--x);width:clamp(160px,19vw,250px)}
+#game-scene.is-fullscreen .flight-stats{display:flex;align-items:center;position:absolute;top:var(--y);left:var(--x);z-index:3;padding:12px;gap:12px;pointer-events:none;font-size:14px;font-weight:700;white-space:pre;font-variant-numeric:tabular-nums}
+#hud-time{color:#ffe6a4;border-left:1px solid #ffffff40;padding-left:12px}
+#game-scene.is-fullscreen .nearby-actions{top:calc(var(--y) + 57px);left:var(--x)}
+#game-scene.is-fullscreen .interaction-panel{top:calc(var(--y) + 98px);left:var(--x);max-height:calc(100% - 155px);overflow:auto;z-index:7}
+#game-scene.is-fullscreen #guided-task{position:absolute;left:var(--x);bottom:var(--bottom);z-index:5;max-width:min(550px,100% - 178px);margin:0;padding:10px 12px}
+#game-scene.is-fullscreen .demo-task-body{align-items:center;flex-direction:row}
+#game-scene.is-fullscreen #guided-task h2{font-size:15px}
+#game-scene.is-fullscreen .walk-pad{bottom:var(--bottom);right:var(--x)}
+#game-scene.is-fullscreen #idle-pipeline>div{flex-direction:column;align-items:flex-start;gap:4px}
+#game-scene.is-fullscreen #idle-pipeline .meter{display:none}
+#game-scene.is-fullscreen .demo-toast{top:25%;bottom:auto}
+@media(max-width:850px){
+  #game-scene.is-fullscreen{--x:10px;--y:max(9px,env(safe-area-inset-top))}
+  #game-scene.is-fullscreen .card-head{left:var(--x);right:auto;max-width:calc(100% - 2 * var(--x));padding:4px}
+  #game-scene.is-fullscreen .view-controls{gap:3px;justify-content:space-between;width:100%}
+  #game-scene.is-fullscreen .view-controls button{font-size:11px;padding:8px 5px;min-width:0}
+  #game-scene.is-fullscreen #fullscreen-text{display:none}
+  #game-scene.is-fullscreen #fullscreen-button{padding:6px 10px}
+  #game-scene.is-fullscreen .flight-stats{top:calc(var(--y) + 52px);font-size:12px;padding:9px;gap:8px}
+  #game-scene.is-fullscreen .nearby-actions{top:calc(var(--y) + 95px);max-width:50%}
+  #game-scene.is-fullscreen .mini-map{width:clamp(120px,34vw,164px);top:calc(var(--y) + 52px)}
+  #game-scene.is-fullscreen #guided-task{padding:7px;max-width:calc(100% - 158px)}
+  #game-scene.is-fullscreen #guided-task button{width:auto;font-size:11px;padding:7px}
+  #game-scene.is-fullscreen #idle-controls{flex-wrap:nowrap;gap:4px}
+  #game-scene.is-fullscreen #idle-controls button{min-width:0;padding:7px}
+  #game-scene.is-fullscreen #idle-pipeline{grid-template-columns:1fr 1fr}
+  #game-scene.is-fullscreen #idle-pipeline>div{padding:4px;display:flex;flex-direction:row;align-items:center;justify-content:space-between}
+  #game-scene.is-fullscreen #idle-pipeline :is(span,strong){font-size:10px}
+}
+@media(max-width:520px){
+  #map-location{display:none}
+  #camera-label{border:0;padding:0}
+  #map-toggle{font-size:10px;padding:7px 6px}
+  #game-scene.is-fullscreen #guided-task{width:calc(100% - 2 * var(--x));max-width:none}
+  #game-scene.is-fullscreen #idle-pipeline{grid-template-columns:repeat(4,1fr)}
+  #game-scene.is-fullscreen #idle-pipeline>div{flex-direction:column;align-items:flex-start}
+  #game-scene.is-fullscreen .walk-pad{bottom:calc(var(--bottom) + 122px)}
+  #app[data-play-mode=detailed] #game-scene.is-fullscreen .walk-pad{bottom:var(--bottom)}
+  #game-scene.is-fullscreen #guided-task h2{font-size:12px}
+  #game-scene.is-fullscreen #guided-task .demo-task-body{flex-wrap:nowrap}
+  #game-scene.is-fullscreen .interaction-panel{top:calc(var(--y) + 135px)}
+}
+@media(max-height:500px){
+  #game-scene.is-fullscreen .mini-map{top:var(--y);width:132px}
+  #game-scene.is-fullscreen .nearby-actions{top:calc(var(--y) + 94px)}
+  #game-scene.is-fullscreen #guided-task h2{font-size:12px}
+  #game-scene.is-fullscreen .walk-pad{bottom:var(--bottom)}
+}
+@media(min-width:851px) and (max-height:500px){#game-scene.is-fullscreen .mini-map{top:calc(var(--y) + 52px)}}
+@media(max-width:365px){
+  #game-scene.is-fullscreen .flight-stats{padding:8px 6px;font-size:11px;gap:5px}
+  #game-scene.is-fullscreen #hud-time{padding-left:5px}
+  #game-scene.is-fullscreen .view-controls button{font-size:10px;padding:8px 4px}
+  #game-scene.is-fullscreen .walk-pad{bottom:calc(var(--bottom) + 135px)}
+}
+@media(max-height:500px) and (max-width:640px){
+  #game-scene.is-fullscreen .mini-map{top:calc(var(--y) + 53px);width:120px}
+}

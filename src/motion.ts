@@ -1,3 +1,4 @@
+import {walkMs} from './routes.ts';
 import { MOVEMENT } from './scenario.ts';
 import type { ViewportFrame } from 'open-industries/renderer';
 import type { Action, GameState } from './game.ts';
@@ -11,7 +12,7 @@ export const smooth=(q:number)=>{const t=Math.max(0,Math.min(1,q));return t*t*(3
 export const mix=(a:Vec3,b:Vec3,q:number):Vec3=>a.map((v,i)=>v+(b[i]-v)*q) as Vec3;
 export const dist=(a:Vec3,b:Vec3)=>Math.hypot(...a.map((v,i)=>v-b[i]));
 export const turn=(a:number,b:number,q:number)=>a+(((b-a+540)%360)-180)*q;
-export const walkTime=(distance:number,speed=WALK_SPEED)=>Math.max(400,1500*distance/speed);
+export const walkTime=(distance:number,speed=WALK_SPEED)=>walkMs(distance,speed);
 const speedFor=(id:string)=>id==='santa-player'?WALK_SPEED:MOVEMENT.elfWalkSpeed;
 type Instance=ViewportFrame['instances'][number];
 export type MotionPlan={before:ViewportFrame;after:ViewportFrame;duration:number;kind:Action['type']};

@@ -22,6 +22,31 @@ pub struct Plan {
     deliver: u32,
     #[serde(default)]
     transport: Option<Transport>,
+    #[serde(default)]
+    routes: Map<String, Routes>,
+}
+/// Scene-derived travel costs in milliseconds. The runtime chooses who moves.
+#[derive(Deserialize)]
+struct Routes {
+    minute: u32,
+    dispatch: Map<String, u32>,
+    bays: Map<String, String>,
+    origins: Map<String, Origin>,
+}
+#[derive(Deserialize)]
+struct Origin {
+    station: u32,
+    loads: Map<String, [u32; 2]>, // approach and total, including handling
+}
+impl Routes {
+    fn ticks(&self, ms: u32) -> u32 {
+        ms.div_ceil(self.minute.max(1))
+    }
+    fn origin(&self, anchor: Option<&String>) -> Result<&Origin> {
+        self.origins
+            .get(anchor.map(String::as_str).unwrap_or("idle"))
+            .ok_or_else(|| "Unknown route origin".into())
+    }
 }
 #[derive(Deserialize)]
 struct Transport {
@@ -59,6 +84,8 @@ struct Job {
     id: String,
     remaining: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    duration: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     transfer: Option<Transfer>,
 }
 #[derive(Deserialize, Serialize, Clone, Copy, PartialEq)]
@@ -72,6 +99,8 @@ pub struct State {
     minutes: u32,
     received: Vec<String>,
     jobs: Map<String, Option<Job>>,
+    #[serde(default)]
+    anchors: Map<String, String>,
     priorities: Map<String, String>,
     stages: Map<String, String>,
 }
@@ -156,6 +185,34 @@ impl Plan {
         {
             return Err("Invalid plan limits".into());
         }
+        if !self.routes.is_empty() {
+            for w in &self.workers {
+                let r = self.routes.get(&w.id).ok_or("Missing worker routes")?;
+                if r.minute == 0 {
+                    return Err("Invalid minute".into());
+                }
+                for a in ["idle", "work"] {
+                    if !r.origins.contains_key(a) {
+                        return Err("Missing station route".into());
+                    }
+                }
+                for o in &self.orders {
+                    if !r.bays.contains_key(&o.id)
+                        || !r.origins.contains_key(&format!("load:{}", o.id))
+                        || (self.step(w) == Some(self.steps.len() - 1)
+                            && (!r.origins.contains_key(&format!("dispatch:{}", o.id))
+                                || !r.dispatch.contains_key(&o.id)))
+                        || r.origins.values().any(|a| {
+                            a.loads
+                                .get(&o.id)
+                                .is_none_or(|cost| cost[1] == 0 || cost[1] < cost[0])
+                        })
+                    {
+                        return Err("Incomplete transport routes".into());
+                    }
+                }
+            }
+        }
         let mut stock = self.empty();
         for q in &self.shipments {
             adjust(&mut stock, &q.contents, 1)?;
@@ -190,6 +247,7 @@ impl Plan {
         State {
             minutes: self.minutes,
             received: vec![],
+            anchors: Map::new(),
             jobs: self.workers.iter().map(|w| (w.id.clone(), None)).collect(),
             priorities: self
                 .workers
@@ -248,6 +306,26 @@ impl Plan {
                 .find(|q| q.id == id && q.arrival <= self.minutes - s.minutes)
                 .ok_or("Unknown or early receipt")
         };
+        for (worker, key) in &s.anchors {
+            let r = self.routes.get(worker).ok_or("Invalid worker anchor")?;
+            r.origin(Some(key))?;
+            if let Some(id) = key.strip_prefix("load:") {
+                if s.stages.get(id) != Some(&self.cargo) {
+                    return Err("Unknown delivered parcel".into());
+                }
+            } else if let Some(id) = key.strip_prefix("dispatch:") {
+                if !s
+                    .stages
+                    .get(id)
+                    .is_some_and(|v| v == &self.cargo || v == self.input(self.steps.len()))
+                {
+                    return Err("Unknown dispatch parcel".into());
+                }
+            } else if key != "work" {
+                return Err("Invalid anchor".into());
+            }
+        }
+        let mut bays = Set::new();
         let mut claimed = Set::new();
         for id in &s.received {
             if !claimed.insert(id) {
@@ -282,10 +360,39 @@ impl Plan {
                         }
                     }
                 };
+                let limit = if let Some(d) = j.duration {
+                    let r = self.routes.get(&w.id).ok_or("Missing travel costs")?;
+                    let a = r.origin(s.anchors.get(&w.id))?;
+                    let expected = match j.transfer {
+                        Some(Transfer::Loading) => {
+                            r.ticks(a.loads.get(&j.id).ok_or("Missing pickup")?[1])
+                        }
+                        Some(Transfer::Dispatch) => {
+                            r.ticks(*r.dispatch.get(&j.id).ok_or("Missing dispatch")?)
+                        }
+                        None => w
+                            .duration
+                            .checked_add(r.ticks(a.station))
+                            .ok_or("Duration overflow")?,
+                    };
+                    if d != expected {
+                        return Err("Invalid route duration".into());
+                    }
+                    d
+                } else {
+                    limit
+                };
                 if j.remaining == 0 || j.remaining > limit || !claimed.insert(&j.id) {
                     return Err("Invalid job".into());
                 }
                 if j.transfer == Some(Transfer::Loading) {
+                    if let Some(r) = self.routes.get(&w.id) {
+                        if j.duration.is_some()
+                            && !bays.insert(r.bays.get(&j.id).ok_or("Missing bay")?)
+                        {
+                            return Err("Pickup bay already reserved".into());
+                        }
+                    }
                     continue;
                 }
                 if let Some(i) = self.step(w) {
@@ -328,12 +435,23 @@ impl Plan {
                 if j.remaining > 0 {
                     continue;
                 }
+                if self.routes.contains_key(&w.id) {
+                    let anchor = match j.transfer {
+                        Some(Transfer::Loading) => format!("load:{}", j.id),
+                        Some(Transfer::Dispatch) => format!("dispatch:{}", j.id),
+                        None => "work".into(),
+                    };
+                    s.anchors.insert(w.id.clone(), anchor);
+                }
                 if j.transfer == Some(Transfer::Loading) {
                     s.stages.insert(j.id.clone(), self.cargo.clone());
                 } else if let Some(i) = self.step(w) {
                     if autonomous && i + 1 == self.steps.len() && j.transfer.is_none() {
                         j.transfer = Some(Transfer::Dispatch);
-                        j.remaining = self.transport.as_ref().unwrap().dispatch;
+                        j.duration = self.routes.get(&w.id).map(|r| r.ticks(r.dispatch[&j.id]));
+                        j.remaining = j
+                            .duration
+                            .unwrap_or(self.transport.as_ref().unwrap().dispatch);
                         continue;
                     }
                     s.stages.insert(j.id.clone(), self.steps[i].output.clone());
@@ -382,11 +500,25 @@ impl Plan {
                 let Some(q) = item else { continue };
                 &q.id
             };
+            let duration = if autonomous {
+                self.routes
+                    .get(&w.id)
+                    .map(|r| -> Result<u32> {
+                        let travel = r.ticks(r.origin(s.anchors.get(&w.id))?.station);
+                        w.duration
+                            .checked_add(travel)
+                            .ok_or("Duration overflow".into())
+                    })
+                    .transpose()?
+            } else {
+                None
+            };
             s.jobs.insert(
                 w.id.clone(),
                 Some(Job {
                     id: id.clone(),
-                    remaining: w.duration,
+                    remaining: duration.unwrap_or(w.duration),
+                    duration,
                     transfer: None,
                 }),
             );
@@ -397,24 +529,48 @@ impl Plan {
             let mut space = self.capacity
                 - self.reserved(s)
                 - s.stages.values().filter(|v| **v == self.cargo).count();
-            for w in &self.workers {
-                if space == 0 {
-                    break;
+            while space > 0 {
+                // Re-evaluate after each reservation. Ties follow declaration order.
+                let mut best = None;
+                for w in &self.workers {
+                    if s.jobs[&w.id].is_some() {
+                        continue;
+                    }
+                    let routes = self.routes.get(&w.id);
+                    for o in &self.orders {
+                        if s.stages[&o.id] != self.input(self.steps.len())
+                            || s.jobs.values().flatten().any(|j| j.id == o.id)
+                        {
+                            continue;
+                        }
+                        let (cost, duration) = if let Some(r) = routes {
+                            // Stacked boxes may share the same pickup bay. Reserve the
+                            // bay with the parcel until the loader clears this job.
+                            if s.jobs.values().flatten().any(|j| {
+                                j.transfer == Some(Transfer::Loading)
+                                    && r.bays.get(&j.id) == r.bays.get(&o.id)
+                            }) {
+                                continue;
+                            }
+                            let [empty, total] = r.origin(s.anchors.get(&w.id))?.loads[&o.id];
+                            ((total, empty), Some(r.ticks(total)))
+                        } else {
+                            ((0, 0), None)
+                        };
+                        if best.is_none_or(|(prev, _, _, _)| cost < prev) {
+                            best = Some((cost, w, o, duration));
+                        }
+                    }
                 }
-                if s.jobs[&w.id].is_some() {
-                    continue;
-                }
-                let Some(o) = self.orders.iter().find(|o| {
-                    s.stages[&o.id] == self.input(self.steps.len())
-                        && !s.jobs.values().flatten().any(|j| j.id == o.id)
-                }) else {
+                let Some((_, w, o, duration)) = best else {
                     break;
                 };
                 s.jobs.insert(
                     w.id.clone(),
                     Some(Job {
                         id: o.id.clone(),
-                        remaining: self.transport.as_ref().unwrap().loading,
+                        remaining: duration.unwrap_or(self.transport.as_ref().unwrap().loading),
+                        duration,
                         transfer: Some(Transfer::Loading),
                     }),
                 );

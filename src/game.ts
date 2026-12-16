@@ -1,4 +1,5 @@
-import { MISSION, PIPELINE, MOVEMENT, STEPS, PRODUCTS, production, ORDERS, SCENARIO_VERSION, START_MINUTES, WORKSHOP, MATERIALS, ELVES, SHIPMENTS, playerStart, distance, walkable, WALK_STEP } from './scenario.ts';
+import {production,anchorPoint} from './routes.ts';
+import { MISSION, PIPELINE, MOVEMENT, STEPS, PRODUCTS, ORDERS, SCENARIO_VERSION, START_MINUTES, WORKSHOP, MATERIALS, ELVES, SHIPMENTS, playerStart, distance, walkable, WALK_STEP } from './scenario.ts';
 import { directionFromAngles, normalizeHeading } from './camera.ts';
 import { canTraverse } from './navigation.ts';
 import type { MaterialCounts, Material, ElfRole, Vec3 } from './scenario.ts';
@@ -7,6 +8,7 @@ import type { Command, ProductionState } from './runtime.ts';
 export type GiftStatus=string;
 type Job=ProductionState['jobs'][string];
 export type GameState={
+  anchors?:Record<string,string>;
   schema:2;scenario:string;revision:number;location:string;minutes:number;player:Vec3;heading:number;
   gifts:Record<string,GiftStatus>;received:string[];jobs:Record<ElfRole,Job>;
   priorities:Record<ElfRole,string>;
@@ -26,12 +28,12 @@ export function priorityOptions(role:ElfRole):{id:string;label:string}[]{
 function fields({stages,...rest}:ProductionState){
   return {...rest,gifts:stages as GameState['gifts']};
 }
-function move({minutes,jobs,gifts,priorities,received}:GameState,command:Command){
-  return production.execute({minutes,jobs,stages:gifts,priorities,received},command);
+function move({anchors,minutes,jobs,gifts,priorities,received}:GameState,command:Command){
+  return production().execute({anchors,minutes,jobs,stages:gifts,priorities,received},command);
 }
 export function initialState():GameState {
   return {schema:2,scenario:SCENARIO_VERSION,revision:0,location:WORKSHOP.id,player:playerStart(),
-    heading:MOVEMENT.initialHeading,...fields(production.initial())};
+    heading:MOVEMENT.initialHeading,...fields(production().initial())};
 }
 export function count(s:GameState,status:GiftStatus):number{return ORDERS.filter(o=>s.gifts[o.id]===status).length;}
 export function phase(s:GameState):'playing'|'won'|'lost'{return count(s,MISSION.cargo)===ORDERS.length?'won':s.minutes===0?'lost':'playing';}
@@ -77,13 +79,16 @@ export const ELF_TALK_RANGE=MOVEMENT.talkRange;
 /** The idle/work pose is shared by the game interaction and OI projection. */
 export function elfPosition(s:GameState,role:ElfRole):Vec3{
   const elf=ELVES.find(e=>e.role===role);if(!elf)throw new Error('Unknown elf.');
-  return s.jobs[role]?elf.work:elf.idle;
+  const job=s.jobs[role];
+  if(job&&!job.transfer)return elf.work;
+  return anchorPoint(role,s.anchors?.[role]);
 }
-export function canTalkToElf(s:GameState,role:ElfRole):boolean{
-  return phase(s)==='playing'&&ELVES.some(e=>e.role===role)&&distance(s.player,elfPosition(s,role))<=ELF_TALK_RANGE;
+type LocateElf=(state:GameState,role:ElfRole)=>Vec3;
+export function canTalkToElf(s:GameState,role:ElfRole,locate:LocateElf=elfPosition):boolean{
+  return phase(s)==='playing'&&ELVES.some(e=>e.role===role)&&distance(s.player,locate(s,role))<=ELF_TALK_RANGE;
 }
-export function nearbyElf(s:GameState):ElfRole|undefined{
-  return ELVES.filter(e=>canTalkToElf(s,e.role)).sort((a,b)=>distance(s.player,elfPosition(s,a.role))-distance(s.player,elfPosition(s,b.role)))[0]?.role;
+export function nearbyElf(s:GameState,locate:LocateElf=elfPosition):ElfRole|undefined{
+  return ELVES.filter(e=>canTalkToElf(s,e.role,locate)).sort((a,b)=>distance(s.player,locate(s,a.role))-distance(s.player,locate(s,b.role)))[0]?.role;
 }
 // The player owns only their pose. Walking never schedules production or spends mission time.
 function walkDistance(s:GameState,directions:Iterable<Direction>,meters:number,viewHeading?:number):GameState{
@@ -106,7 +111,7 @@ export function advanceWalk(s:GameState,directions:Iterable<Direction>,elapsedMs
   return walkDistance(s,directions,Math.min(.1,MOVEMENT.walkSpeed*elapsedMs/1000),viewHeading);
 }
 
-export function applyAction(before:GameState,action:Action):Outcome{
+export function applyAction(before:GameState,action:Action,locate:LocateElf=elfPosition):Outcome{
   const s=validateState(before);
   if(phase(s)!=='playing'&&action.type!=='walk')throw new Error('This mission has ended.');
   const events:string[]=[];let message='';
@@ -122,7 +127,7 @@ export function applyAction(before:GameState,action:Action):Outcome{
     case 'priority':{
       const option=priorityOptions(action.role).find(o=>o.id===action.priority);
       if(!option||!ELVES.some(e=>e.role===action.role))throw new Error('Unknown elf priority.');
-      if(action.via!==undefined&&(action.via!=='nearby'||!canTalkToElf(s,action.role)))throw new Error('Walk closer to the elf before assigning a priority.');
+      if(action.via!==undefined&&(action.via!=='nearby'||!canTalkToElf(s,action.role,locate)))throw new Error('Walk closer to the elf before assigning a priority.');
       commit({kind:'priority',worker:action.role,priority:option.id});
       message=`${ELVES.find(e=>e.role===action.role)!.name} will prioritize ${option.label.toLowerCase()} on the next available job.`;break;
     }

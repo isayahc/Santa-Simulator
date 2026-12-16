@@ -1,3 +1,4 @@
+import {drawMap} from './minimap.ts';
 import { WALK_STEP, READY, PIPELINE, STAGES, WORKSHOP_CAMERA, MISSION, ORDERS, START_MINUTES, WORKSHOP, MATERIALS, SHIPMENTS, ELVES } from './scenario.ts';
 import './style.css';
 import {createViewport,type WorkshopViewport as Viewport} from './viewport.ts';
@@ -50,6 +51,11 @@ root.innerHTML=`
       <div class="card-head"><div><h2>Santa’s workshop</h2><p id="current-location">Santa is at the North Pole Supply Hub</p></div><div class="view-controls" role="group" aria-label="Camera mode"><button data-camera="first" class="quiet" aria-pressed="false">Santa POV</button><button data-camera="third" class="quiet" aria-pressed="true">Third person</button><button data-camera="workshop" class="quiet" aria-pressed="false">Workshop</button><button data-camera="overview" class="quiet" aria-pressed="false">Management</button><button id="fullscreen-button" class="quiet fullscreen-button" data-command="fullscreen" aria-pressed="false" title="Fullscreen (M)"><span aria-hidden="true" class="fullscreen-icon">⛶</span> <span id="fullscreen-text">Fullscreen</span></button></div></div>
       <div class="viewport-wrap" data-mode="third">
         <div id="viewport" aria-label="Interactive 3D Christmas workshop"></div><div id="look-surface" aria-label="Drag to look around Santa" role="presentation"></div>
+        <div class="flight-stats"><span id="hud-cargo"></span><span id="hud-time"></span></div>
+        <div class="mini-map">
+          <button type="button" id="map-toggle" aria-expanded="true" aria-controls="mini-canvas"><span>Workshop map</span><b>↑ N</b></button>
+          <canvas id="mini-canvas" width="512" height="320" aria-label="North-up workshop map. Red arrow marks Santa. Dotted lines show elf routes."></canvas>
+        </div>
         <div id="viewport-error" hidden></div>
         <div class="viewport-label"><span class="dot"></span><span id="map-location">North Pole Supply Hub</span><span id="camera-label">Third person</span></div>
         <div id="crosshair" hidden aria-hidden="true">+</div><div id="demo-toast" class="demo-toast" hidden role="status"></div>
@@ -161,6 +167,8 @@ function updateUI():void {
   const ledger=materialLedger(state);
   $('#waiting').textContent=String(ledger.reduce((total,item)=>total+item.stock,0));
   $('#clock').textContent=`${Math.floor(state.minutes/60)}h ${String(state.minutes%60).padStart(2,'0')}m`;
+  $('#hud-cargo').textContent='Sleigh  '+cargo+' / '+ORDERS.length;
+  $('#hud-time').textContent=$('#clock').textContent+' left';
   $('#clock').classList.toggle('urgent',state.minutes<=20);
   $('#map-location').textContent=WORKSHOP.name;
   updatePosition();
@@ -270,8 +278,11 @@ function toggleIdlePause():void{
   updateUI();
 }
 function stopAuto():void {if(autoRunning)stopIdleTimer();autoRunning=false;}
+function visibleElf(s:GameState,role:ElfRole){
+  return displayed?.instances.find(i=>i.id==='elf-'+role)?.pose.position??elfPosition(s,role);
+}
 function updateInteraction():void{
-  nearestElf=canInteract()?nearbyElf(state):undefined;
+  nearestElf=canInteract()?nearbyElf(state,visibleElf):undefined;
   nearestGift=canInteract()&&world?nearbyGift(world,state):undefined;
   const talk=$<HTMLButtonElement>('[data-command="talk"]'),inspect=$<HTMLButtonElement>('[data-command="inspect"]');
   talk.hidden=!nearestElf;inspect.hidden=!nearestGift;
@@ -280,7 +291,7 @@ function updateInteraction():void{
   $('#nearby-hint').hidden=!!nearestElf||!!nearestGift||fixedCamera()||!movementAllowed();
   if(interaction?.kind==='elf'){
     const role=interaction.role;
-    if(!canInteract()||!canTalkToElf(state,role))closeInteraction();
+    if(!canInteract()||!canTalkToElf(state,role,visibleElf))closeInteraction();
     else $('#interaction-detail').textContent=$(`#job-${role}`).textContent;
   }else if(interaction?.kind==='gift'&&nearestGift?.id!==interaction.id)closeInteraction();
 }
@@ -294,7 +305,7 @@ function openElf():void{
   const elf=ELVES.find(e=>e.role===nearestElf)!;
   // Face the nearby elf when starting a conversation; this changes only the camera.
   if(!fixedCamera()){
-    const position=elfPosition(state,elf.role),dx=position[0]-state.player[0],dz=position[2]-state.player[2],range=Math.hypot(dx,dz);
+    const position=visibleElf(state,elf.role),dx=position[0]-state.player[0],dz=position[2]-state.player[2],range=Math.hypot(dx,dz);
     if(range>.1){yaw=normalizeHeading(Math.atan2(dx,dz)*180/Math.PI);pitch=clampPitch(Math.atan2(.84-SANTA_EYE_HEIGHT,range)*180/Math.PI);updateCamera();}
   }
   interaction={kind:'elf',role:elf.role};$('#interaction-title').textContent=`${elf.name} · ${elf.title}`;
@@ -314,7 +325,17 @@ function openGift():void{
   $('#interaction-result').textContent='';$('#elf-interaction').hidden=true;$('#gift-interaction').hidden=false;$('#interaction-panel').hidden=false;scheduleIdle();if(playMode==='idle'&&!idlePaused)$('#idle-status').textContent='Talking';
 }
 const fixedCamera=()=>cameraMode==='overview'||cameraMode==='workshop';
+const mapCanvas=$<HTMLCanvasElement>('#mini-canvas');
+function updateMap():void{
+  if(displayed)drawMap(mapCanvas,displayed,fixedCamera()?state.heading:yaw,crew);
+}
+$('#map-toggle').addEventListener('click',()=>{
+  mapCanvas.hidden=!mapCanvas.hidden;
+  $('#map-toggle').setAttribute('aria-expanded',String(!mapCanvas.hidden));
+  updateMap();
+});
 function updateCamera():void {
+  updateMap();
   if(!view)return;
   if(cameraMode==='workshop'){
     view.setCamera(WORKSHOP_CAMERA.eye,WORKSHOP_CAMERA.target);
@@ -407,7 +428,7 @@ function drawPlayer(moving:boolean):void{
   const stride=moving?Math.sin(strideDistance*2*Math.PI/.7):0;
   displayed={...displayed,revision:String(state.revision),instances:displayed.instances.map(i=>
     i.id!=='santa-player'?i:{...i,pose:{...i.pose,position:state.player,rotation:[0,state.heading,0],parts:walkParts(i,stride)}})};
-  view.setFrame(displayed);
+  view.setFrame(displayed);updateMap();
 }
 function integrateWalk(ms:number):void{
   const before=state;
@@ -525,7 +546,7 @@ function beginCarry(plan:PresentationPlan):void{
 function run(action:Action):boolean {
   if(!canOperate(action))return false;
   try{
-    const before=state;const result=applyAction(before,action);
+    const before=state;const result=applyAction(before,action,visibleElf);
     persist(result.state);state=result.state;
     const status=phase(state);
     const message=status==='won'?'All presents loaded. Merry Christmas!':status==='lost'?'Not enough time to finish the mission. Start a new mission to try again.':result.message;
