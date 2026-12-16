@@ -7,7 +7,10 @@ import type { MaterialCounts, Material, ElfRole, Vec3 } from './scenario.ts';
 import type { Command, ProductionState } from './runtime.ts';
 export type GiftStatus=string;
 type Job=ProductionState['jobs'][string];
+// Carried through pose-only copies and transfer previews, omitted from JSON saves.
+export const observedStock=Symbol('Rust stock observation');
 export type GameState={
+  [observedStock]?:MaterialCounts;
   anchors?:Record<string,string>;
   schema:2;scenario:string;revision:number;location:string;minutes:number;player:Vec3;heading:number;
   gifts:Record<string,GiftStatus>;received:string[];jobs:Record<ElfRole,Job>;
@@ -42,7 +45,7 @@ export function shipmentStatus(s:GameState,id:string):'transit'|'dock'|'receivin
   const shipment=SHIPMENTS.find(q=>q.id===id);if(!shipment)throw new Error('Unknown shipment.');
   return s.received.includes(id)?'stored':Object.values(s.jobs).some(j=>j?.id===id)?'receiving':elapsed(s)>=shipment.arrival?'dock':'transit';
 }
-export function inventory(s:GameState):MaterialCounts{return move(s,{kind:'inspect'}).stock;}
+export function inventory(s:GameState):MaterialCounts{return s[observedStock]??move(s,{kind:'inspect'}).stock;}
 export function materialLedger(s:GameState):{id:Material;transit:number;dock:number;receiving:number;stock:number;allocated:number;total:number}[]{
   const stock=inventory(s);
   return MATERIALS.map(m=>{
@@ -111,6 +114,13 @@ export function advanceWalk(s:GameState,directions:Iterable<Direction>,elapsedMs
   return walkDistance(s,directions,Math.min(.1,MOVEMENT.walkSpeed*elapsedMs/1000),viewHeading);
 }
 
+/** Discrete keyboard or assistive step, using the same collision checks as held input. */
+export function stepPlayer(s:GameState,action:Extract<Action,{type:'walk'}>):Outcome{
+  const next=walkDistance(s,[action.direction],WALK_STEP,action.viewHeading);
+  if(next===s)throw new Error('Path blocked. Walk around the obstacle.');
+  return {state:next,events:[],message:'Santa walked through the workshop.'};
+}
+
 export function applyAction(before:GameState,action:Action,locate:LocateElf=elfPosition):Outcome{
   const s=validateState(before);
   if(phase(s)!=='playing'&&action.type!=='walk')throw new Error('This mission has ended.');
@@ -131,12 +141,7 @@ export function applyAction(before:GameState,action:Action,locate:LocateElf=elfP
       commit({kind:'priority',worker:action.role,priority:option.id});
       message=`${ELVES.find(e=>e.role===action.role)!.name} will prioritize ${option.label.toLowerCase()} on the next available job.`;break;
     }
-    case 'walk':{
-      const next=walkDistance(s,[action.direction],WALK_STEP,action.viewHeading);
-      if(next===s)throw new Error('Path blocked. Walk around the obstacle.');
-      s.player=next.player;s.heading=next.heading;
-      message='Santa walked through the workshop.';break;
-    }
+    case 'walk':return stepPlayer(s,action);
     case 'load':{
       const batch=commit({kind:'load'});
       message=`Loaded ${batch.length} presents onto the sleigh.`;break;
