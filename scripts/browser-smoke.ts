@@ -40,16 +40,25 @@ try{
   assert.equal(await revision(),pausedRevision);
   await mkdir('test-results',{recursive:true});await demo.screenshot({path:'test-results/santa-idle-paused.png',fullPage:true});
   await demo.locator('#idle-pause').click();
-  await demo.locator('#viewport[data-carrying="dispatch"]').waitFor({timeout:30000});
-  assert.equal(await demo.locator('#camera-label').innerText(),'Workshop');
   const readState=()=>demo.evaluate(key=>JSON.parse(localStorage.getItem(key)!),STORAGE_KEY);
+  // Slow down before the first dispatch. Later dispatches can legitimately have an idle maker.
+  await demo.waitForFunction(key=>{
+    const {maker,packer}=JSON.parse(localStorage.getItem(key)!).jobs;
+    return maker&&packer&&!packer.transfer;
+  },STORAGE_KEY);
   await demo.locator('[data-idle-speed="1"]').click();
+  await demo.waitForFunction(key=>{
+    const {maker,packer}=JSON.parse(localStorage.getItem(key)!).jobs;
+    return maker&&packer?.transfer==='dispatch'&&document.querySelector('#viewport[data-carrying="dispatch"]')!==null;
+  },STORAGE_KEY);
+  assert.equal(await demo.locator('#camera-label').innerText(),'Workshop');
   const map=demo.locator('#mini-canvas');
   const names=['Receiving','Materials','Assembly','Packing','Finished goods','Dispatch'];
   assert.deepEqual(await demo.locator('#map-key li').allTextContents(),names);
   const originalMap=await map.evaluate(el=>(el as HTMLCanvasElement).toDataURL());
   const dispatch=await readState();
-  await demo.waitForTimeout(3000);
+  await demo.waitForFunction(({key,minutes})=>JSON.parse(localStorage.getItem(key)!).minutes<minutes,
+    {key:STORAGE_KEY,minutes:dispatch.minutes});
   const advanced=await readState();
   assert.notEqual(await map.evaluate(el=>(el as HTMLCanvasElement).toDataURL()),originalMap);
   await demo.locator('#map-toggle').click();assert.equal(await map.isVisible(),false);
