@@ -4,7 +4,7 @@ import { mkdir } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { initialState, applyAction, count } from '../src/game.ts';
 import { STORAGE_KEY } from '../src/persistence.ts';
-import { CAPACITY } from '../src/scenario.ts';
+import { CAPACITY, MISSION } from '../src/scenario.ts';
 
 const port=process.env.SANTA_TEST_PORT??'4181';
 const proc=spawn(process.execPath,['node_modules/vite/bin/vite.js','preview','--host','127.0.0.1','--port',port,'--strictPort'],{stdio:'inherit'});
@@ -234,12 +234,14 @@ try{
   await page.locator('[data-command="shift"]:enabled').waitFor();
   await mkdir('test-results',{recursive:true});
   await page.screenshot({path:'test-results/santa-start.png',fullPage:true});
-  const click=async(command:string)=>{
-    const advances=['assign-elf','shift','load'].includes(command);
-    const prior=advances?await revision():0;
+  const click=async(command:'assign-elf'|'shift'|'load'|'export')=>{
+    // An earlier priority reply can increment revision while the shift is still queued.
+    // Only a committed batch spends mission time in this manual scenario.
+    const cost=command==='shift'||command==='load'?MISSION[command]:0;
+    const expected=cost?(await readState()).minutes-cost:undefined;
     await page.locator(`[data-command="${command}"]`).click();
-    if(advances)await page.waitForFunction(({key,prior})=>JSON.parse(localStorage.getItem(key)!).revision>prior,
-      {key:STORAGE_KEY,prior});
+    if(expected!==undefined)await page.waitForFunction(({key,expected})=>
+      JSON.parse(localStorage.getItem(key)!).minutes===expected,{key:STORAGE_KEY,expected});
   };
   // First-person mode hides only the display avatar; walk up to an elf and assign a local priority.
   await page.locator('[data-camera="first"]').click();
@@ -256,6 +258,7 @@ try{
   assert.match(await page.locator('#interaction-title').innerText(),/Merry/);
   await page.locator('#local-priority').selectOption('teddy');
   await click('assign-elf');
+  await page.waitForFunction(key=>JSON.parse(localStorage.getItem(key)!).priorities.packer==='teddy',STORAGE_KEY);
   assert.equal(await page.locator('#priority-packer').inputValue(),'teddy');
   assert.match(await page.locator('#interaction-result').innerText(),/Priority assigned/);
   await page.locator('#viewport').screenshot({path:'test-results/santa-pov.png'});
