@@ -39,7 +39,7 @@ test('proximity command is rejected remotely, succeeds beside Merry, and uses ac
   assert.deepEqual(elfPosition(s,'packer'),packer.idle);
   for(let i=0;i<3&&!s.jobs.packer;i++)s=applyAction(s,{type:'shift'}).state;
   // At five-minute boundaries jobs can be idle depending on priority; a busy role must use its work pose.
-  for(const elf of ELVES)assert.deepEqual(elfPosition(s,elf.role),s.jobs[elf.role]?elf.work:elf.idle);
+  for(const elf of ELVES)assert.deepEqual(elfPosition(s,elf.role),s.jobs[elf.role]||s.anchors?.[elf.role]==='work'?elf.work:elf.idle);
   for(const direction of ['south','south','south','west','west','west','west','west'] as const)
     s=applyAction(s,{type:'walk',direction,viewHeading:270}).state;
   assert.equal(nearbyElf(s),undefined);

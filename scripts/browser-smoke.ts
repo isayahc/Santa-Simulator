@@ -38,9 +38,19 @@ try{
   await demo.locator('#viewport[data-carrying="dispatch"]').waitFor({timeout:30000});
   assert.equal(await demo.locator('#camera-label').innerText(),'Workshop');
   const readState=()=>demo.evaluate(key=>JSON.parse(localStorage.getItem(key)!),STORAGE_KEY);
+  await demo.locator('[data-idle-speed="1"]').click();
+  const map=demo.locator('#mini-canvas');
+  const names=['Receiving','Materials','Assembly','Packing','Finished goods','Dispatch'];
+  assert.deepEqual(await demo.locator('#map-key li').allTextContents(),names);
+  const originalMap=await map.evaluate(el=>(el as HTMLCanvasElement).toDataURL());
   const dispatch=await readState();
-  await demo.waitForTimeout(1800);
+  await demo.waitForTimeout(3000);
   const advanced=await readState();
+  assert.notEqual(await map.evaluate(el=>(el as HTMLCanvasElement).toDataURL()),originalMap);
+  await demo.locator('#map-toggle').click();assert.equal(await map.isVisible(),false);
+  assert.equal(await demo.locator('#map-key').isVisible(),false);
+  await demo.locator('#map-toggle').click();assert.equal(await map.isVisible(),true);
+  assert.equal(await demo.locator('#map-key').isVisible(),true);
   assert.ok(advanced.minutes<dispatch.minutes);
   assert.equal(advanced.jobs.packer.id,dispatch.jobs.packer.id);
   assert.ok(advanced.jobs.packer.remaining<dispatch.jobs.packer.remaining);
@@ -53,6 +63,7 @@ try{
   await demo.keyboard.down('s');
   await demo.locator('#viewport[data-walking]').waitFor();
   await demo.waitForFunction(({key,z})=>JSON.parse(localStorage.getItem(key)!).player[2]>=z+1.59,{key:STORAGE_KEY,z:originState.player[2]},{timeout:15000});
+  await demo.waitForFunction(({key,m})=>JSON.parse(localStorage.getItem(key)!).minutes<m,{key:STORAGE_KEY,m:originState.minutes});
   await demo.keyboard.up('s');
   await demo.locator('#viewport[data-walking]').waitFor({state:'detached',timeout:15000});
   assert.equal(await demo.locator('#viewport[data-carrying=dispatch]').count(),1);
@@ -77,15 +88,14 @@ try{
   const frozen=await readState();
   await demo.reload();await demo.locator('#idle-pause:enabled').waitFor();
   assert.deepEqual(await readState(),frozen);
+  await demo.locator('[data-idle-speed="4"]').click();
   await demo.emulateMedia({reducedMotion:'reduce'});
   await demo.locator('#idle-pause').click();
   await demo.locator('#fullscreen-button').click();
   await demo.locator('#game-scene.is-fullscreen').waitFor();
   assert.equal(await demo.locator('#game-scene #idle-controls').isVisible(),true);
-  await demo.locator('#viewport[data-transfers="3"]').waitFor({timeout:45000});
-  const concurrent:ReturnType<typeof initialState>=await readState();
-  assert.ok(count(concurrent,'sleigh')<CAPACITY);
-  assert.equal(new Set(Object.values(concurrent.jobs).map(j=>j!.id)).size,3);
+  await demo.locator('#viewport[data-transfers="2"]').waitFor({timeout:45000});
+  assert.ok(count(await readState(),'sleigh')<CAPACITY);
   await demo.waitForFunction(()=>document.querySelector('#loaded')?.textContent?.trim()==='10 / 10',{},{timeout:130000});
   assert.match(await demo.locator('#demo-title').innerText(),/Sleigh loaded!/);
   await demo.locator('#fullscreen-button').click();
@@ -107,6 +117,9 @@ try{
   await seed(remote);
   await demo.locator('[data-idle-speed="4"]').click();
   await demo.locator('#viewport[data-carrying="loading"]').waitFor();
+  await demo.locator('#viewport[data-transfers="3"]').waitFor();
+  const concurrent:ReturnType<typeof initialState>=await readState();
+  assert.equal(new Set(Object.values(concurrent.jobs).map(j=>j!.id)).size,3);
   assert.deepEqual((await readState()).player,remote.player);
   assert.equal(count(await readState(),'sleigh'),0);
   assert.equal(await demo.locator('#viewport[data-journey]').count(),0);
@@ -136,7 +149,7 @@ try{
   await demo.locator('#game-scene.is-fullscreen').waitFor();
   assert.equal(await fullscreen.getAttribute('aria-pressed'),'true');
   assert.equal(await demo.locator('#game-scene #guided-task').count(),1);
-  await demo.waitForFunction(()=>{const rect=document.querySelector('#game-scene')!.getBoundingClientRect();const canvas=document.querySelector('#viewport canvas')!;return Math.abs(rect.width-innerWidth)<2&&Math.abs(rect.height-innerHeight)<2&&canvas.clientHeight>innerHeight*.65;});
+  await demo.waitForFunction(()=>{const rect=document.querySelector('#game-scene')!.getBoundingClientRect();const canvas=document.querySelector('#viewport canvas')!;return Math.abs(rect.width-innerWidth)<2&&Math.abs(rect.height-innerHeight)<2&&Math.abs(canvas.clientHeight-innerHeight)<2&&Math.abs(canvas.clientWidth-innerWidth)<2;});
   await demo.locator('[data-camera="first"]').click();
   assert.equal(await demo.locator('#crosshair').isVisible(),true);
   await demo.screenshot({path:'test-results/santa-fullscreen.png'});
@@ -170,6 +183,10 @@ try{
   assert.equal(await demo.evaluate(()=>document.fullscreenElement),null);
   assert.equal(await demo.locator('#demo-next').isVisible(),true);
   assert.equal(await demo.evaluate(()=>{const r=document.querySelector('#game-scene')!.getBoundingClientRect();return Math.abs(r.width-innerWidth)<2&&Math.abs(r.height-innerHeight)<2;}),true);
+  await demo.waitForFunction(()=>{const r=document.querySelector('#viewport canvas')!.getBoundingClientRect();
+    return r.x===0&&r.y===0&&Math.abs(r.width-innerWidth)<2&&Math.abs(r.height-innerHeight)<2;});
+  assert.equal(await map.isVisible(),true);
+  assert.equal(await demo.locator('#map-key').isVisible(),true);
   await demo.screenshot({path:'test-results/santa-fullscreen-mobile.png'});
   await demo.keyboard.press('Escape');
   await demo.waitForFunction(()=>!document.querySelector('#game-scene')!.classList.contains('is-fullscreen'));
@@ -215,10 +232,19 @@ try{
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('#interaction-panel').isVisible(),false);
   await page.locator('[data-camera="overview"]').click();
+  const labels=page.locator('.workcell-labels text');
+  await labels.first().waitFor();
+  assert.deepEqual((await labels.allTextContents()).map(t=>t.replace(/\s+/g,' ')),names.map((n,i)=>`${i+1} ${n}`));
+  const boxes=await page.locator('.workcell-labels rect').evaluateAll(nodes=>nodes.map(n=>n.getBoundingClientRect().toJSON()));
+  for(const [i,a] of boxes.entries()){
+    assert.ok(a.width>0&&a.height>0);
+    for(const b of boxes.slice(i+1))assert.ok(a.right<=b.left||b.right<=a.left||a.bottom<=b.top||b.bottom<=a.top);
+  }
   for(let i=0;i<3;i++)await page.keyboard.press('d');
   for(let i=0;i<5;i++)await page.keyboard.press('s');
   assert.equal(await page.locator('#player-position').innerText(),origin);
   await page.locator('[data-camera="first"]').click();
+  assert.equal(await labels.first().isVisible(),false);
   const look=page.locator('#look-surface'),box=await look.boundingBox();
   assert.ok(box);
   const originalImage=await page.locator('#viewport canvas').screenshot();

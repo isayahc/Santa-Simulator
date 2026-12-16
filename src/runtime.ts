@@ -32,8 +32,9 @@ function client(){
   };
 }
 export type ProductionState={
+  anchors?:Record<string,string>;
   stages:Record<string,string>;received:string[];minutes:number;
-  jobs:Record<string,{id:string;remaining:number;transfer?:'dispatch'|'loading'}|null>;priorities:Record<string,string>;
+  jobs:Record<string,{id:string;remaining:number;duration?:number;transfer?:'dispatch'|'loading'}|null>;priorities:Record<string,string>;
 };
 export type Command={kind:'inspect'|'load'|'shift'|'tick'}|{kind:'travel';cost:number}|
   {kind:'deliver';destination:string}|{kind:'priority';worker:string;priority:string};

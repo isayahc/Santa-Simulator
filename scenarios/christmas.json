@@ -57,6 +57,7 @@
       "width": 2.2,
       "depth": 1.15,
       "name": "Assembly bench",
+      "mapLabel": "Assembly",
       "asset": "assembly-bench",
       "kind": "bench",
       "color": "#d4a675"
@@ -67,6 +68,7 @@
       "width": 2.2,
       "depth": 1.15,
       "name": "Packing bench",
+      "mapLabel": "Packing",
       "asset": "packing-bench",
       "kind": "bench",
       "color": "#a888b2"
@@ -77,6 +79,7 @@
       "width": 3.5,
       "depth": 1.7,
       "name": "Finished goods staging",
+      "mapLabel": "Finished goods",
       "asset": "finished-rack",
       "kind": "pallet",
       "color": "#598b78"
@@ -87,6 +90,7 @@
       "width": 1.8,
       "depth": 1.3,
       "name": "Dispatch staging",
+      "mapLabel": "Dispatch",
       "asset": "dispatch-rack",
       "kind": "pallet",
       "color": "#bf9a57"

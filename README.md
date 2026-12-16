@@ -27,7 +27,7 @@ Use **Guided** for two steps or **Detailed** for individual controls. All three 
 
 Choose **Prepare gifts** to run the remaining production shifts, then **Load sleigh** to send the elves to dispatch. Both tasks use the same recipes, inventory and clock as idle mode. You can walk, look around and talk to nearby workers during production.
 
-Merry carries wrapped gifts from the packing bench to dispatch. During loading, three elves carry the parcels to their assigned slots. Santa and the elves have independent animation tracks. Reduced motion skips the animations. Choose **Fullscreen** or press **M** to expand the scene.
+Merry carries wrapped gifts from the packing bench to dispatch. During loading, three elves carry the parcels to their assigned slots. Santa and the elves have independent animation tracks. Reduced motion skips the animations. Choose **Fullscreen** or press **M** for edge-to-edge 3D with floating controls and mission counters. Tap **Workshop map** to collapse or restore the north-up minimap. The red arrow tracks Santa, coloured markers track the elves, and dotted lines show active routes. Match numbered pins to the workcell key below the map. Choose **Management** to see the same numbers and names attached to their locations in the world.
 
 ### Detailed mode
 
@@ -64,10 +64,15 @@ For example, moving the packing station changes the bench, worker poses, routing
 - [The production extension](runtime/src/production.rs) lives in this repository. It runs ordered transformations, selects feasible jobs using priorities, accounts for receipts and reservations, and applies loading, destination matching and time charges. This logistics API is specific to this consumer. The pinned upstream runtime supplies scene operations.
 - [The host](src/game.ts) validates player movement, distance and location and owns the save revision. It passes the production fields of the same snapshot through Rust for each operation. Rust retains only the plan. The local save contains no independent stock counters or animation state.
 - Idle and **Run workshop** request one Rust `tick` per simulated minute. Rust finishes due jobs, assigns feasible station work, then reserves ready parcels and cargo space for free workers. A gift stays in its previous inventory stage until its transfer finishes. The save records the worker, parcel, transfer and remaining whole minutes. Reload resumes at the last committed minute.
-- The scenario declares `mission.transport.dispatch` and `mission.transport.loading` in simulated minutes, and `schedule.minute` in milliseconds at 1×. The renderer samples each worker’s route from that worker’s remaining time. The scheduler never waits for a frame or animation callback.
+- The scene supplies obstacle-aware route costs to Rust. Idle and Run workshop start each assignment at the last recorded stop. Rust gives station work priority and selects the shortest feasible loading trip, breaking ties by empty approach time and declaration order. Each load reserves its pickup bay and cargo slot. Distinct drop lanes separate the elves at the sleigh. This does not guarantee collision-free traffic in every aisle.
+- Rust rounds travel and handling time up to whole simulated minutes using `schedule.minute`. Fixed `mission.transport` durations remain available to legacy saves and plans without geometry. The renderer samples each worker’s route from that worker’s remaining time. The scheduler never waits for a frame or animation callback.
 - Guided and manual shift/load controls retain batch operations. OI interpolates the resulting frames through the presentation layer. Walking and carrying share a display loop. Only player input changes Santa’s position. The renderer reuses the same geometry throughout the mission.
 
 [The furniture fixture](scenarios/furniture.json) is a second production plan with a different workforce, three steps, two products and a one-order truck. Native Rust and browser-module tests exercise it without any Christmas process IDs. It covers the logistics contract only. The playable UI, controls and animation rig remain Christmas-specific.
+
+### Comparing routes
+
+Run `node --experimental-strip-types scripts/measure-routes.ts > routes.json` with the checked-in WASM and installed dependencies. To repeat the comparison, copy the same script into the scripts directory of a checkout of commit `09639a1` (PR #12) and run it there as well. The script samples XZ positions 12 times per simulated minute throughout the default mission, including station travel. The baseline took 145 minutes and about 381.5 m of walking. Direct routing took 108 minutes and about 199.1 m. These runs differ in both assignment and travel timing.
 
 ### Rebuilding the Rust module
 
