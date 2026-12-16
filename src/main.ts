@@ -1,8 +1,8 @@
-import { READY, PIPELINE, STAGES, WORKSHOP_CAMERA, MISSION, CAPACITY, getStop, HOUSES, ORDERS, START_MINUTES, STOPS, WORKSHOP, MATERIALS, SHIPMENTS, ELVES } from './scenario.ts';
+import { READY, PIPELINE, STAGES, WORKSHOP_CAMERA, MISSION, ORDERS, START_MINUTES, WORKSHOP, MATERIALS, SHIPMENTS, ELVES } from './scenario.ts';
 import './style.css';
 import { createViewport } from 'open-industries/renderer';
 import type { Viewport } from 'open-industries/renderer';
-import { applyAction, available, completedHouses, count, forHouse, initialState, phase, travelCost, priorityOptions, materialLedger, shipmentStatus, nearSleigh, nearPorch, elapsed, nearbyElf, canTalkToElf, elfPosition } from './game.ts';
+import { applyAction, available, count, initialState, phase, priorityOptions, materialLedger, shipmentStatus, nearSleigh, elapsed, nearbyElf, canTalkToElf, elfPosition } from './game.ts';
 import type { Action, GameState, Direction } from './game.ts';
 import type { ElfRole } from './scenario.ts';
 import { exportScene, frame, nearbyGift } from './world.ts';
@@ -16,11 +16,11 @@ import { nextDemoTask } from './demo.ts';
 import type { DemoTask } from './demo.ts';
 import { planCarry } from './carry.ts';
 import { planMotion } from './motion.ts';
-import { composePresentation, ownsSanta } from './presentation.ts';
+import { composePresentation } from './presentation.ts';
 import type { PresentationPlan } from './presentation.ts';
 import type { ViewportFrame } from 'open-industries/renderer';
-import { nextIdleStep, preparedCount, idleDelay, workshopStep, deliveryStep } from './idle.ts';
-import type { IdleSpeed, Lane } from './idle.ts';
+import { nextIdleStep, preparedCount, idleDelay, workshopStep } from './idle.ts';
+import type { IdleSpeed } from './idle.ts';
 
 const root=document.querySelector<HTMLElement>('#app')!;
 root.innerHTML=`
@@ -29,27 +29,27 @@ root.innerHTML=`
     <div class="header-right"><div class="play-mode" role="group" aria-label="Play mode"><button data-play-mode="idle" class="quiet" aria-pressed="true">Idle</button><button data-play-mode="demo" class="quiet" aria-pressed="false">Guided</button><button data-play-mode="detailed" class="quiet" aria-pressed="false">Detailed</button></div><button data-command="reset" class="quiet">New mission</button></div>
   </header>
   <section class="stats" aria-label="Mission status">
-    <div><span>Presents delivered</span><strong id="delivered">0 <small>/ ${ORDERS.length}</small></strong><div class="meter"><i id="progress"></i></div></div>
-    <div><span>Houses completed</span><strong id="houses">0 <small>/ ${HOUSES.length}</small></strong></div>
-    <div><span>Sleigh cargo</span><strong id="cargo">0 <small>/ ${CAPACITY}</small></strong></div>
+    <div><span>Gifts loaded</span><strong id="loaded"></strong><div class="meter"><i id="progress"></i></div></div>
+    <div><span>Shipments received</span><strong id="received"></strong></div>
+    <div><span>Materials in stock</span><strong id="waiting"></strong></div>
     <div><span>Time until midnight</span><strong id="clock">—</strong></div>
   </section>
   <section class="card demo-task" id="guided-task" aria-label="Next objective">
-    <div class="demo-progress" aria-label="Mission objectives"><span data-stage="prepare">1 · Prepare</span><span data-stage="load">2 · Load</span><span data-stage="deliver">3 · Deliver</span><span class="demo-tag">Guided demo</span></div>
-    <div class="demo-task-body"><div><h2 id="demo-title">Ask the elves to prepare the gifts</h2><p id="demo-detail">Fast-forward the workshop; then deliver each household's gifts.</p></div><button class="primary" data-command="demo-next" id="demo-next" disabled>Prepare gifts</button><div id="idle-controls" hidden><div class="idle-speed" role="group" aria-label="Work speed" title="Shorten waits between jobs; walking speed stays natural"><button class="quiet" data-idle-speed="1" aria-pressed="true">1×</button><button class="quiet" data-idle-speed="2" aria-pressed="false">2×</button><button class="quiet" data-idle-speed="4" aria-pressed="false">4×</button></div><button class="secondary" data-command="idle-pause" id="idle-pause" disabled>Pause</button><button class="primary" data-command="resume-travel" id="resume-travel" hidden>Resume deliveries</button></div></div>
-    <div id="idle-pipeline" hidden aria-label="Gift production progress"><div><span>Gifts prepared</span><strong id="idle-prepared">0 / ${ORDERS.length}</strong><div class="meter"><i id="idle-meter"></i></div></div><div><span>In production</span><strong id="idle-producing">0</strong></div><div><span>Ready to load</span><strong id="idle-ready">0</strong></div><div><span>Automation</span><strong id="idle-status">Running</strong></div></div><p id="crew-status" hidden></p>
-    <p id="demo-feedback" role="status" aria-live="polite">Scripted shortcuts skip waiting, boarding and doorstep handling. You can still explore the town.</p>
+    <div class="demo-progress" aria-label="Mission objectives"><span data-stage="prepare">1 · Prepare</span><span data-stage="load">2 · Load</span><span class="demo-tag">Guided demo</span></div>
+    <div class="demo-task-body"><div><h2 id="demo-title">Ask the elves to prepare the gifts</h2><p id="demo-detail">Receive raw materials, assemble gifts and load the sleigh.</p></div><button class="primary" data-command="demo-next" id="demo-next" disabled>Prepare gifts</button><div id="idle-controls" hidden><div class="idle-speed" role="group" aria-label="Work speed" title="Shorten waits between jobs; walking speed stays natural"><button class="quiet" data-idle-speed="1" aria-pressed="true">1×</button><button class="quiet" data-idle-speed="2" aria-pressed="false">2×</button><button class="quiet" data-idle-speed="4" aria-pressed="false">4×</button></div><button class="secondary" data-command="idle-pause" id="idle-pause" disabled>Pause</button></div></div>
+    <div id="idle-pipeline" hidden aria-label="Gift production progress"><div><span>Gifts prepared</span><strong id="idle-prepared">0 / ${ORDERS.length}</strong><div class="meter"><i id="idle-meter"></i></div></div><div><span>In production</span><strong id="idle-producing">0</strong></div><div><span>Ready to load</span><strong id="idle-ready">0</strong></div><div><span>Automation</span><strong id="idle-status">Running</strong></div></div>
+    <p id="demo-feedback" role="status" aria-live="polite">Walk freely while the elves work.</p>
   </section>
   <section class="card workshop manual-only">
       <div class="card-head"><div><h2>North Pole Supply Hub</h2><p id="workshop-subtitle">Receive, assemble, wrap, dispatch.</p></div><span class="tag" id="base-tag">AT HUB</span></div>
       <div class="inventory" id="inventory"></div>
-      <div class="actions"><button class="primary" data-command="shift">Advance shift <span>${MISSION.shift} min</span></button><button class="secondary" data-command="auto" aria-pressed="false">Run workshop</button><button class="secondary" data-command="load">Load sleigh <span>${MISSION.load} min</span></button><button class="secondary" data-command="deliver">Deliver gifts <span>${MISSION.deliver} min</span></button></div>
+      <div class="actions"><button class="primary" data-command="shift">Advance shift <span>${MISSION.shift} min</span></button><button class="secondary" data-command="auto" aria-pressed="false">Run workshop</button><button class="secondary" data-command="load">Load sleigh <span>${MISSION.load} min</span></button></div>
     </section>
   <div class="layout">
     <section class="scene card" id="game-scene">
-      <div class="card-head"><div><h2>Snowbell Village</h2><p id="current-location">Santa is at the North Pole Supply Hub</p></div><div class="view-controls" role="group" aria-label="Camera mode"><button data-camera="first" class="quiet" aria-pressed="false">Santa POV</button><button data-camera="third" class="quiet" aria-pressed="true">Third person</button><button data-camera="workshop" class="quiet" aria-pressed="false">Workshop</button><button data-camera="overview" class="quiet" aria-pressed="false">Management</button><button id="fullscreen-button" class="quiet fullscreen-button" data-command="fullscreen" aria-pressed="false" title="Fullscreen (M)"><span aria-hidden="true" class="fullscreen-icon">⛶</span> <span id="fullscreen-text">Fullscreen</span></button></div></div>
+      <div class="card-head"><div><h2>Santa’s workshop</h2><p id="current-location">Santa is at the North Pole Supply Hub</p></div><div class="view-controls" role="group" aria-label="Camera mode"><button data-camera="first" class="quiet" aria-pressed="false">Santa POV</button><button data-camera="third" class="quiet" aria-pressed="true">Third person</button><button data-camera="workshop" class="quiet" aria-pressed="false">Workshop</button><button data-camera="overview" class="quiet" aria-pressed="false">Management</button><button id="fullscreen-button" class="quiet fullscreen-button" data-command="fullscreen" aria-pressed="false" title="Fullscreen (M)"><span aria-hidden="true" class="fullscreen-icon">⛶</span> <span id="fullscreen-text">Fullscreen</span></button></div></div>
       <div class="viewport-wrap" data-mode="third">
-        <div id="viewport" aria-label="Interactive 3D Christmas village"></div><div id="look-surface" aria-label="Drag to look around Santa" role="presentation"></div>
+        <div id="viewport" aria-label="Interactive 3D Christmas workshop"></div><div id="look-surface" aria-label="Drag to look around Santa" role="presentation"></div>
         <div id="viewport-error" hidden></div>
         <div class="viewport-label"><span class="dot"></span><span id="map-location">North Pole Supply Hub</span><span id="camera-label">Third person</span></div>
         <div id="crosshair" hidden aria-hidden="true">+</div><div id="demo-toast" class="demo-toast" hidden role="status"></div>
@@ -57,7 +57,7 @@ root.innerHTML=`
         <div id="interaction-panel" class="interaction-panel" role="region" aria-label="Nearby interaction" hidden>
           <div class="interaction-head"><div><h3 id="interaction-title"></h3><p id="interaction-detail"></p></div><button data-command="close-interaction" class="quiet" aria-label="Close interaction">×</button></div>
           <div id="elf-interaction" hidden><label for="local-priority">Next job priority</label><select id="local-priority"></select><button data-command="assign-elf" class="primary">Assign priority</button></div>
-          <div id="gift-interaction" hidden><dl><dt>Recipient</dt><dd id="gift-recipient"></dd><dt>Delivery address</dt><dd id="gift-address"></dd><dt>Contents</dt><dd id="gift-contents"></dd></dl></div>
+          <div id="gift-interaction" hidden><dl><dt>Recipient</dt><dd id="gift-recipient"></dd><dt>Contents</dt><dd id="gift-contents"></dd></dl></div>
           <p id="interaction-result" role="status"></p>
         </div>
         <span class="hint" id="view-hint">WASD / arrows · Drag or Q/R to look · E talk · F inspect</span>
@@ -65,10 +65,9 @@ root.innerHTML=`
       </div>
       <div class="scene-footer"><span>✦ December 24</span><span id="scene-status">Waiting for workshop orders</span><span id="player-position"></span><button class="quiet" data-command="export">Export OI scene</button></div>
     </section>
-    <aside class="routes card">
-      <div class="card-head"><div><h2 id="route-title">Delivery checklist</h2><p id="route-subtitle">Santa selects the next loaded address.</p></div><span id="route-count" class="route-count">0 / ${HOUSES.length}</span></div>
-      <div id="route-list" class="route-list"></div>
-      <div class="route-footer manual-only"><button class="primary" data-command="fly" id="fly-button">Fly to destination</button><p id="route-advice"></p></div>
+    <aside class="stages card">
+      <div class="card-head"><div><h2>Gift production</h2><p>Orders at each stage</p></div></div>
+      <div id="stage-list" class="stage-list"></div>
     </aside>
   </div>
   <div class="operations manual-only">
@@ -76,7 +75,7 @@ root.innerHTML=`
     <section class="card"><div class="card-head"><div><h2>Material ledger</h2><p>Finite units; allocated includes materials in finished gifts.</p></div></div><div class="table-scroll"><table><thead><tr><th>Material</th><th>Incoming</th><th>Dock</th><th>Stock</th><th>Allocated</th></tr></thead><tbody id="material-list"></tbody></table></div></section>
     <section class="card"><div class="card-head"><div><h2>Inbound shipments</h2><p>Arriving from suppliers throughout the shift</p></div></div><div class="shipments" id="shipments"></div></section>
   </div>
-  <section class="card manifest manual-only"><div class="card-head"><div><h2>Gift order manifest</h2><p>Each order has a unique recipient and fictional delivery address.</p></div><span class="tag">${ORDERS.length} ORDERS</span></div><div class="table-scroll"><table><thead><tr><th>Recipient</th><th>Fictional delivery address</th><th>Gift</th><th>Status</th></tr></thead><tbody id="order-list"></tbody></table></div></section>
+  <section class="card manifest manual-only"><div class="card-head"><div><h2>Gift order manifest</h2><p>Track each gift from production to the sleigh.</p></div><span class="tag">${ORDERS.length} ORDERS</span></div><div class="table-scroll"><table><thead><tr><th>Recipient</th><th>Gift</th><th>Status</th></tr></thead><tbody id="order-list"></tbody></table></div></section>
   <div class="bottom-grid manual-only">
     <section class="card mission">
       <div class="card-head"><div><h2>Mission log</h2><p id="save-status">Local save ready</p></div></div>
@@ -87,14 +86,14 @@ root.innerHTML=`
   <footer><span class="engine"><i></i> FormaRust · OI 3D viewport</span> · Simulated holiday logistics · No external account required</footer>
 `;
 const $=<T extends HTMLElement=HTMLElement>(s:string):T=>root.querySelector<T>(s)!;
-let state=initialState(), target=HOUSES[0].id, world:World|undefined, view:Viewport|undefined;
+let state=initialState(), world:World|undefined, view:Viewport|undefined;
 let blocked=false, renderError=false;
 type PlayMode='idle'|'demo'|'detailed';
 const requestedMode=new URLSearchParams(location.search).get('mode');
 let playMode:PlayMode=requestedMode==='detailed'?'detailed':requestedMode==='guided'||requestedMode==='demo'?'demo':'idle';
 const IDLE_PREFS_KEY='santa-simulator:calm-idle-preferences';
 let idleSpeed:IdleSpeed=1,idlePaused=false;
-const pendingTimers=new Map<Lane,{timer:ReturnType<typeof setTimeout>;key:string}>();
+let pendingTimer:{timer:ReturnType<typeof setTimeout>;key:string}|undefined;
 try{
   const saved=localStorage.getItem(IDLE_PREFS_KEY);
   // Reset legacy speed boosts to 1×, but respect a previously paused mission.
@@ -107,7 +106,7 @@ try{
 let activeDemo:DemoTask|undefined;
 type MotionTrack={plan:PresentationPlan;sample:number;painted:number;resolve:()=>void};
 let carrying:MotionTrack|undefined,santa:MotionTrack|undefined,presentationRAF=0;
-let exploring=false,queuedWalk:Direction|undefined;
+let queuedWalk:Direction|undefined;
 const heldWalk=new Map<string,Direction>();
 let displayed:ViewportFrame|undefined;
 let guidedMotion:Promise<void>=Promise.resolve();
@@ -126,55 +125,35 @@ function report(text:string,error=false):void {
 }
 function ready():boolean {return !!world && !blocked;}
 function controlsReady():boolean{return ready()&&!activeDemo&&!carrying&&!santa;}
-function movementAllowed():boolean{return ready()&&!ownsSanta(santa?.plan)&&(!activeDemo||activeDemo.kind==='prepare'||!!carrying);}
+function movementAllowed():boolean{return ready();}
 function canInteract():boolean{return movementAllowed()&&!santa;}
 function canOperate(action:Action):boolean{
-  if(!ready())return false;
-  if(action.type==='walk')return movementAllowed()&&!santa;
-  if(action.type==='priority')return canInteract();
-  if(action.type==='shift')return !carrying;
-  if(action.type==='load')return !carrying&&santa?.plan.kind!=='fly';
-  return !santa&&!(action.type==='fly'&&carrying?.plan.kind==='load');
+  if(action.type==='walk'||action.type==='priority')return canInteract();
+  return ready()&&!carrying;
 }
 function updateUI():void {
-  const delivered=count(state,MISSION.goal), cargo=count(state,MISSION.cargo), atBase=state.location===WORKSHOP.id;
+  const cargo=count(state,MISSION.cargo);
   const missionPhase=phase(state);
-  $('#delivered').innerHTML=`${delivered} <small>/ ${ORDERS.length}</small>`;
-  $('#progress').style.width=`${delivered/ORDERS.length*100}%`;
-  $('#houses').innerHTML=`${completedHouses(state)} <small>/ ${HOUSES.length}</small>`;
-  $('#cargo').innerHTML=`${cargo} <small>/ ${CAPACITY}</small>`;
+  $('#loaded').innerHTML=`${cargo} <small>/ ${ORDERS.length}</small>`;
+  $('#progress').style.width=`${cargo/ORDERS.length*100}%`;
+  $('#received').innerHTML=`${state.received.length} <small>/ ${SHIPMENTS.length}</small>`;
+  const ledger=materialLedger(state);
+  $('#waiting').textContent=String(ledger.reduce((total,item)=>total+item.stock,0));
   $('#clock').textContent=`${Math.floor(state.minutes/60)}h ${String(state.minutes%60).padStart(2,'0')}m`;
   $('#clock').classList.toggle('urgent',state.minutes<=20);
-  const flying=santa?.plan.kind==='fly',destination=getStop(state.location).name;
-  $('#current-location').textContent=flying?`Santa is travelling to ${destination}`:`Santa is at ${destination}`;
-  $('#map-location').textContent=cameraMode==='workshop'?WORKSHOP.name:flying?'In transit':destination;
+  $('#map-location').textContent=WORKSHOP.name;
   $('#player-position').textContent=`Santa: ${state.player[0].toFixed(1)}, ${state.player[2].toFixed(1)} m · ${nearSleigh(state)?'Near sleigh':'Walking'}`;
-  if(flying)$('#player-position').textContent=`En route to ${destination}`;
-  $('#scene-status').textContent=renderError?'3D viewport unavailable':missionPhase==='won'?'Christmas is saved!':missionPhase==='lost'?'Mission ended — not enough time':`${START_MINUTES-state.minutes} simulated minutes elapsed`;
-  $('#route-count').textContent=`${completedHouses(state)} / ${HOUSES.length}`;
+  $('#scene-status').textContent=renderError?'3D viewport unavailable':carrying?.plan.kind==='load'?'Loading sleigh…':missionPhase==='won'?'Sleigh loaded!':missionPhase==='lost'?'Mission ended — not enough time':`${START_MINUTES-state.minutes} simulated minutes elapsed`;
   const guided=playMode!=='detailed',idle=playMode==='idle';
-  $('#route-title').textContent=guided?'Delivery checklist':'Delivery route';
-  $('#route-subtitle').textContent=guided?(idle?'Santa automatically visits the next loaded address.':'Santa selects the next loaded address.'):'Choose your next destination';
-  $('#route-list').innerHTML=(guided?HOUSES:STOPS).map(s=>{
-    const current=s.id===state.location, base=s.id===WORKSHOP.id, done=base?false:forHouse(state,s.id,MISSION.goal)===ORDERS.filter(o=>o.houseId===s.id).length;
-    const loaded=base?0:forHouse(state,s.id,MISSION.cargo);
-    const detail=guided?(done?'Delivered':loaded?`${loaded} gifts on sleigh`:'Waiting for gifts'):current?'Current location':base?'Restock and load':done?'Delivered':loaded?`${loaded} ready to deliver`:'Awaiting cargo';
-    const time=current?'HERE':`${travelCost(state.location,s.id)}m`;
-    if(guided)return `<div class="destination checklist ${done?'done':''}"><span class="house-icon" style="--house:${s.color}">${done?'✓':'⌂'}</span><span class="destination-text"><b>${s.name}</b><small>${s.address.split(',')[0]} · ${detail}</small></span></div>`;
-    return `<button class="destination ${s.id===target?'selected':''}" data-target="${s.id}" aria-pressed="${s.id===target}" ${current||activeDemo||santa?'disabled':''}><span class="house-icon" style="--house:${s.color}">${base?'✦':done?'✓':'⌂'}</span><span class="destination-text"><b>${s.name}</b><small>${detail}</small></span><span class="destination-time">${time}</span></button>`;
+  $('#stage-list').innerHTML=PIPELINE.map(id=>{
+    const {color,label}=STAGES[id];
+    return `<div class="stage-row"><span class="stage-count" style="--stage:${color}">${count(state,id)}</span><b>${label}</b></div>`;
   }).join('');
-  const fly:Action={type:'fly',destination:target};
-  const flyButton=$<HTMLButtonElement>('#fly-button');
-  flyButton.textContent=target===state.location?'Choose another destination':`Fly to ${getStop(target).name}`;
-  flyButton.disabled=!!activeDemo||!canOperate(fly)||!available(state,fly);
-  $('#route-advice').textContent=!nearSleigh(state)?'Walk back to the parked sleigh.':atBase&&!cargo?'Load wrapped presents before flying.':missionPhase!=='playing'?'Start a new mission to play again.':'Flight consumes simulated time.';
-  $('#workshop-subtitle').textContent=atBase?'Receive materials, make gifts, pack and dispatch.':`Elves continue working at the hub. ${nearPorch(state)?'Near delivery porch.':'Walk toward the porch.'}`;
-  $('#base-tag').textContent=atBase?'AT HUB':'ON DELIVERY';
   $('#inventory').innerHTML=PIPELINE.map(id=>{
     const {color,label}=STAGES[id];
     return `<div><span class="inventory-mark" style="--mark:${color}"></span><span>${label}</span><strong>${count(state,id)}</strong></div>`;
   }).join('');
-  for(const actionType of ['shift','load','deliver'] as const) {
+  for(const actionType of ['shift','load'] as const) {
     $<HTMLButtonElement>(`[data-command="${actionType}"]`).disabled=!!activeDemo||!canOperate({type:actionType})||!available(state,{type:actionType});
   }
   const canWork=!activeDemo&&canOperate({type:'shift'})&&missionPhase==='playing'&&preparedCount(state)<ORDERS.length;
@@ -185,51 +164,45 @@ function updateUI():void {
     const job=state.jobs[e.role],order=ORDERS.find(o=>o.id===job?.id);
     $(`#job-${e.role}`).textContent=job?`${order?order.recipient:job.id} · ${job.remaining}m remaining`:'Idle / waiting for inputs';
   }
-  $('#material-list').innerHTML=materialLedger(state).map(m=>`<tr><td><span class="swatch" style="background:${MATERIALS.find(x=>x.id===m.id)!.color}"></span>${MATERIALS.find(x=>x.id===m.id)!.name}</td><td>${m.transit}</td><td>${m.dock+m.receiving}</td><td class="stock-number">${m.stock}</td><td>${m.allocated} / ${m.total}</td></tr>`).join('');
+  $('#material-list').innerHTML=ledger.map(m=>`<tr><td><span class="swatch" style="background:${MATERIALS.find(x=>x.id===m.id)!.color}"></span>${MATERIALS.find(x=>x.id===m.id)!.name}</td><td>${m.transit}</td><td>${m.dock+m.receiving}</td><td class="stock-number">${m.stock}</td><td>${m.allocated} / ${m.total}</td></tr>`).join('');
   $('#shipments').innerHTML=SHIPMENTS.map(q=>{const status=shipmentStatus(state,q.id);return `<div><span><b>${q.id} · ${q.name}</b><small>${MATERIALS.filter(m=>q.contents[m.id]).map(m=>`${q.contents[m.id]} ${m.name.toLowerCase()}`).join(' · ')}</small></span><span class="order-status" data-status="${status}">${status==='transit'?`ETA ${q.arrival-elapsed(state)}m`:status}</span></div>`;}).join('');
-  $('#order-list').innerHTML=ORDERS.map(o=>`<tr><td><b>${o.recipient}</b></td><td>${o.address}</td><td>${o.name}</td><td><span class="order-status" data-status="${state.gifts[o.id]}">${STAGES[state.gifts[o.id]].detail}</span></td></tr>`).join('');
+  $('#order-list').innerHTML=ORDERS.map(o=>`<tr><td><b>${o.recipient}</b></td><td>${o.name}</td><td><span class="order-status" data-status="${state.gifts[o.id]}">${STAGES[state.gifts[o.id]].detail}</span></td></tr>`).join('');
   root.querySelectorAll<HTMLButtonElement>('[data-walk]').forEach(b=>b.disabled=!movementAllowed());
   $<HTMLButtonElement>('[data-command="export"]').disabled=!world;
   root.querySelectorAll<HTMLButtonElement>('[data-camera]').forEach(b=>{b.disabled=!view;b.setAttribute('aria-pressed',String(b.dataset.camera===cameraMode));});
   root.querySelectorAll<HTMLButtonElement>('[data-play-mode]').forEach(b=>{b.disabled=!!activeDemo||!!carrying||!!santa;b.setAttribute('aria-pressed',String(b.dataset.playMode===playMode));});
   $<HTMLButtonElement>('[data-command="reset"]').disabled=!!activeDemo||!!carrying||!!santa;
   $('#idle-pipeline').hidden=!idle;
-  $('#crew-status').hidden=!idle||!ownsSanta(santa?.plan);
   $('#idle-controls').hidden=!idle;
   const next=$<HTMLButtonElement>('#demo-next');
   if(idle){
-    const step=nextIdleStep(state,exploring),prepared=preparedCount(state);
-    const terminal=!nextIdleStep(state).action;
-    const trip=ownsSanta(santa?.plan)?santa:undefined;
-    $('#demo-title').textContent=trip?motionTitle(trip.plan):carrying?motionTitle(carrying.plan):terminal?step.title:idlePaused?'Automation paused':step.title;
-    const crew=carrying?motionTitle(carrying.plan):workshopStep(state,trip?.plan.kind==='fly')?.title;
+    const step=nextIdleStep(state),prepared=preparedCount(state);
+    const terminal=!step.action&&!carrying;
+    $('#demo-title').textContent=carrying?motionTitle(carrying.plan):terminal?step.title:idlePaused?'Automation paused':step.title;
     $('#demo-detail').textContent=idlePaused?'Current movements will finish before the pause.':
-      exploring?'You control Santa. Resume deliveries when you are ready.':
-      trip?'The workshop keeps running during deliveries.':carrying?.plan.kind==='load'?'The sleigh leaves when loading is complete.':
+      carrying?.plan.kind==='load'?'The elves are stowing gifts. Keep exploring the workshop.':
       carrying?'The crew is preparing the next batch.':step.detail;
     $('#idle-prepared').textContent=`${prepared} / ${ORDERS.length}`;
     $('#idle-meter').style.width=`${prepared/ORDERS.length*100}%`;
     $('#idle-producing').textContent=String(ORDERS.length-prepared-count(state,MISSION.initial));
     $('#idle-ready').textContent=String(count(state,READY));
-    $('#idle-status').textContent=blocked?'Reload needed':terminal?'Finished':idlePaused?'Paused':!ready()?'Starting':exploring?'Exploring':interaction?'Talking':`Running · ${idleSpeed}×`;
+    $('#idle-status').textContent=blocked?'Reload needed':terminal?'Finished':idlePaused?'Paused':!ready()?'Starting':interaction?'Talking':`Running · ${idleSpeed}×`;
     const pause=$<HTMLButtonElement>('#idle-pause');
-    pause.textContent=idlePaused?'Resume':'Pause';pause.disabled=!ready()||terminal;
+    pause.textContent=idlePaused?'Resume':'Pause';pause.disabled=!ready()||!step.action;
     pause.setAttribute('aria-pressed',String(idlePaused));
     root.querySelectorAll<HTMLButtonElement>('[data-idle-speed]').forEach(b=>{
       b.setAttribute('aria-pressed',String(Number(b.dataset.idleSpeed)===idleSpeed));b.disabled=terminal;
     });
     $('#idle-controls').hidden=terminal;
-    $('#resume-travel').hidden=!exploring||terminal;
-    $('#crew-status').textContent=idlePaused&&!carrying?'Workshop paused':crew??(count(state,READY)?'Gifts waiting at dispatch':'All gifts prepared');
     next.hidden=!terminal;next.textContent='Play again';next.disabled=!controlsReady();
   }else if(guided){
     const task=activeDemo??nextDemoTask(state);
     $('#demo-title').textContent=task.title;$('#demo-detail').textContent=task.detail;
     next.hidden=false;next.textContent=activeDemo?'Working…':task.button;next.disabled=!controlsReady();
-    for(const stage of ['prepare','load','deliver'] as const){
+    for(const stage of ['prepare','load'] as const){
       const node=$(`[data-stage="${stage}"]`);
       const prepared=preparedCount(state)===ORDERS.length;
-      node.classList.toggle('complete',stage==='prepare'?prepared:stage==='load'?cargo>0||delivered>0:missionPhase==='won');
+      node.classList.toggle('complete',stage==='prepare'?prepared:missionPhase==='won');
       node.classList.toggle('active',task.kind===stage);
     }
   }
@@ -240,39 +213,27 @@ function updateUI():void {
 function saveIdlePrefs():void{
   try{localStorage.setItem(IDLE_PREFS_KEY,JSON.stringify({speed:idleSpeed,paused:idlePaused}));}catch{/* Optional preference only. */}
 }
-function cancelLane(lane:Lane):void{
-  const pending=pendingTimers.get(lane);
-  if(pending)clearTimeout(pending.timer);
-  pendingTimers.delete(lane);
+function stopIdleTimer():void{
+  clearTimeout(pendingTimer?.timer);
+  pendingTimer=undefined;
 }
-function stopIdleTimer():void{cancelLane('workshop');cancelLane('delivery');}
-function idleCanRun():boolean{return playMode==='idle'&&ready()&&!idlePaused&&!activeDemo&&!document.hidden;}
-function laneStep(lane:Lane){
-  if(!idleCanRun())return;
-  if(lane==='workshop'){
-    if(!carrying)return workshopStep(state,santa?.plan.kind==='fly');
-    return;
-  }
-  if(santa||exploring||interaction||carrying?.plan.kind==='load')return;
-  return deliveryStep(state);
+function pendingWork(){
+  if(playMode==='idle'&&ready()&&!idlePaused&&!carrying&&!document.hidden)return workshopStep(state);
 }
-/** Independent due times. Re-read the shared reducer state when a timer fires, since either
- * actor can commit first. Walking or opening a panel never resets workshop progress. */
+/** Walking and conversations leave an existing workshop deadline intact. */
 function scheduleIdle():void{
-  for(const lane of ['workshop','delivery'] as const){
-    const step=laneStep(lane);
-    if(!step){cancelLane(lane);continue;}
-    const key=JSON.stringify(step.action);
-    if(pendingTimers.get(lane)?.key===key)continue;
-    cancelLane(lane);
-    const timer=setTimeout(()=>{
-      pendingTimers.delete(lane);
-      const current=laneStep(lane);
-      if(!current||JSON.stringify(current.action)!==key||!canOperate(current.action)){scheduleIdle();return;}
-      if(!run(current.action)){idlePaused=true;saveIdlePrefs();updateUI();}
-    },idleDelay(step,idleSpeed));
-    pendingTimers.set(lane,{key,timer});
-  }
+  const step=pendingWork();
+  if(!step)return stopIdleTimer();
+  const key=step.action.type;
+  if(pendingTimer?.key===key)return;
+  stopIdleTimer();
+  const timer=setTimeout(()=>{
+    pendingTimer=undefined;
+    const current=pendingWork();
+    if(!current||current.action.type!==key){scheduleIdle();return;}
+    if(!run(current.action)){idlePaused=true;saveIdlePrefs();updateUI();}
+  },idleDelay(step,idleSpeed));
+  pendingTimer={key,timer};
 }
 function setIdleSpeed(speed:IdleSpeed):void{
   idleSpeed=speed;saveIdlePrefs();stopIdleTimer();updateUI();
@@ -299,7 +260,7 @@ function updateInteraction():void{
   }else if(interaction?.kind==='gift'&&nearestGift?.id!==interaction.id)closeInteraction();
 }
 function closeInteraction():void{
-  interaction=undefined;$('#interaction-panel').hidden=true;$('#interaction-result').textContent='';scheduleIdle();if(playMode==='idle'&&!idlePaused&&ready()&&nextIdleStep(state).action)$('#idle-status').textContent=exploring?'Exploring':`Running · ${idleSpeed}×`;
+  interaction=undefined;$('#interaction-panel').hidden=true;$('#interaction-result').textContent='';scheduleIdle();if(playMode==='idle'&&!idlePaused&&ready()&&nextIdleStep(state).action)$('#idle-status').textContent=`Running · ${idleSpeed}×`;
 }
 function openElf():void{
   if(interaction?.kind==='elf'){closeInteraction();return;}
@@ -322,7 +283,7 @@ function openGift():void{
   if(!nearestGift){report('Approach a wrapped present to inspect its label.',true);return;}
   const gift=nearestGift;interaction={kind:'gift',id:gift.id};$('#interaction-title').textContent='Gift label';
   $('#interaction-detail').textContent=gift.id;
-  $('#gift-recipient').textContent=gift.recipient;$('#gift-address').textContent=gift.address;$('#gift-contents').textContent=gift.name;
+  $('#gift-recipient').textContent=gift.recipient;$('#gift-contents').textContent=gift.name;
   $('#interaction-result').textContent='';$('#elf-interaction').hidden=true;$('#gift-interaction').hidden=false;$('#interaction-panel').hidden=false;scheduleIdle();if(playMode==='idle'&&!idlePaused)$('#idle-status').textContent='Talking';
 }
 const fixedCamera=()=>cameraMode==='overview'||cameraMode==='workshop';
@@ -396,9 +357,7 @@ function switchCamera(mode:CameraMode):void{
 function walk(direction:Direction):void{
   if(!movementAllowed())return;
   if(santa){queuedWalk=direction;return;}
-  if(run(fixedCamera()?{type:'walk',direction}:{type:'walk',direction,viewHeading:yaw})&&playMode==='idle'&&!exploring){
-    exploring=true;cancelLane('delivery');report('Exploring: elves keep working. Resume deliveries when you are ready.');updateUI();
-  }
+  run(fixedCamera()?{type:'walk',direction}:{type:'walk',direction,viewHeading:yaw});
 }
 function projectView():void {
   if(!world||!view)return;
@@ -411,9 +370,6 @@ function projectView():void {
 function motionTitle(plan:PresentationPlan):string{
   if('moves' in plan)return plan.loading?'Elves are loading the sleigh':`${ELVES.find(e=>e.role===plan.moves[0].role)!.name} is carrying wrapped gifts`;
   switch(plan.kind){
-    case 'fly':return `Santa is flying to ${getStop(state.location).name}`;
-    case 'deliver':return 'Presents are being placed at the doorstep';
-    case 'demo-board':return 'Santa is walking back to the sleigh';
     case 'walk':return 'Santa is walking';
     default:return 'Elves are moving to their workstations';
   }
@@ -421,7 +377,7 @@ function motionTitle(plan:PresentationPlan):string{
 // One render loop samples independent, view-only tracks at natural speed.
 function updateMotionLabel():void{
   const toast=$('#demo-toast');
-  const active=carrying??(ownsSanta(santa?.plan)?santa:undefined);
+  const active=carrying;
   if(active){toast.hidden=false;toast.textContent=motionTitle(active.plan);}
   else if(!activeDemo)toast.hidden=true;
 }
@@ -431,7 +387,7 @@ function finishTrack(track:'work'|'santa'):void{
   if(track==='work'){
     carrying=undefined;$('#viewport').removeAttribute('data-carrying');
   }else{
-    santa=undefined;$('#viewport').removeAttribute('data-walking');$('#viewport').removeAttribute('data-journey');
+    santa=undefined;$('#viewport').removeAttribute('data-walking');
   }
   updateMotionLabel();
   clip.resolve();
@@ -468,13 +424,12 @@ function beginCarry(plan:PresentationPlan):void{
   if(!view||renderError||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
   const completion=new Promise<void>(resolve=>{
     const clip={plan,sample:0,painted:performance.now(),resolve};
-    if(plan.kind==='shift'||plan.kind==='load'){
+    if(plan.kind!=='walk'){
       carrying=clip;
       $('#viewport').dataset.carrying='moves' in plan?(plan.loading?'loading':'dispatch'):plan.kind;
     }else{
       santa=clip;
-      if(plan.kind==='walk')$('#viewport').dataset.walking='true';
-      else $('#viewport').dataset.journey=plan.kind;
+      $('#viewport').dataset.walking='true';
     }
   });
   if(activeDemo&&plan.kind!=='walk')guidedMotion=completion;
@@ -488,11 +443,9 @@ function run(action:Action):boolean {
     if(JSON.stringify(restore(localStorage))!==JSON.stringify(state))throw new Error('Another tab changed the saved mission. Reload before continuing.');
     const before=state;const result=applyAction(before,action);
     save(localStorage,result.state);state=result.state;
-    if(action.type==='demo-board')closeInteraction();
-    if(action.type==='fly'){closeInteraction();target=state.location===WORKSHOP.id?HOUSES.find(h=>forHouse(state,h.id,MISSION.goal)<ORDERS.filter(o=>o.houseId===h.id).length)?.id??HOUSES[0].id:WORKSHOP.id;}
     const status=phase(state);
-    const message=status==='won'?'All presents delivered. Merry Christmas!':status==='lost'?'Not enough time to finish the mission. Start a new mission to try again.':result.message;
-    if(action.type!=='walk'){history.unshift(result.message,...result.events.slice().reverse());history.splice(12);report(message);}else if($('#message').classList.contains('error'))report('Walking through Snowbell Village.');
+    const message=status==='won'?'All presents loaded. Merry Christmas!':status==='lost'?'Not enough time to finish the mission. Start a new mission to try again.':result.message;
+    if(action.type!=='walk'){history.unshift(result.message,...result.events.slice().reverse());history.splice(12);report(message);}else if($('#message').classList.contains('error'))report('Walking through Santa’s workshop.');
     $('#save-status').textContent='Mission saved locally';
     // Commit first. These temporary poses only visualize the accepted transition; exports and saves stay canonical.
     if(world&&action.type!=='priority'){
@@ -510,23 +463,21 @@ async function runDemo():Promise<void>{
   const task=nextDemoTask(state);
   if(task.kind==='complete'||task.kind==='restart'){resetMission();return;}
   stopAuto();closeInteraction();activeDemo=task;const generation=++demoGeneration;updateUI();
-  report(task.kind==='prepare'?'Elves are preparing gifts · fast-forwarding the workshop.':task.kind==='load'?'Crew loading the sleigh · scripted shortcut.':'Santa is delivering the next address · scripted shortcut.');
+  report(task.kind==='prepare'?'The elves are preparing gifts.':'The elves are loading the sleigh.');
   try{
     let completed=true;
     const toast=$('#demo-toast');
     for(const action of task.actions){
       if(generation!==demoGeneration||!ready()){completed=false;break;}
       toast.hidden=false;
-      toast.textContent=action.type==='fly'?`✦ Scripted flight to ${getStop(action.destination).name}`:action.type==='shift'?'✦ Workshop fast-forward':action.type==='load'?'✦ Scripted loading':action.type==='deliver'?'✦ Scripted doorstep handoff':'✦ Return to the sleigh';
-      if(action.type==='fly'||action.type==='deliver')await new Promise<void>(resolve=>setTimeout(resolve,250));
+      toast.textContent=action.type==='shift'?'✦ Workshop fast-forward':'✦ Loading the sleigh';
       if(generation!==demoGeneration||!ready()||!run(action)){completed=false;break;}
       // Finish any scripted cargo transfer before starting the next canonical action.
       await guidedMotion;
-      await new Promise<void>(resolve=>setTimeout(resolve,action.type==='shift'?180:action.type==='fly'?600:320));
+      await new Promise<void>(resolve=>setTimeout(resolve,action.type==='shift'?180:320));
     }
     if(completed&&generation===demoGeneration&&phase(state)==='playing'){
       if(task.kind==='prepare')report('All gifts are wrapped and labelled. The sleigh is ready to load.');
-      if(task.kind==='load')report(`${count(state,MISSION.cargo)} gifts aboard. Santa is ready for the next address.`);
     }
   }finally{
     $('#demo-toast').hidden=true;if(generation===demoGeneration){activeDemo=undefined;updateUI();}
@@ -534,13 +485,13 @@ async function runDemo():Promise<void>{
 }
 function setPlayMode(mode:PlayMode):void{
   if(activeDemo||carrying||santa)return;
-  stopIdleTimer();stopAuto();exploring=false;playMode=mode;root.dataset.playMode=mode;if(mode==='idle'){idlePaused=false;saveIdlePrefs();}
+  stopIdleTimer();stopAuto();playMode=mode;root.dataset.playMode=mode;if(mode==='idle'){idlePaused=false;saveIdlePrefs();}
   closeInteraction();updateUI();
-  report(mode==='idle'?'Elves and Santa work automatically. Boost the pace or pause anytime.':mode==='demo'?'Follow the next objective. Scripted shortcuts skip waiting and repetitive handling.':'Detailed controls: prioritize, advance shifts, load, select destinations and deliver.');
+  report(mode==='idle'?'Elves work automatically. Walk freely or adjust their pace.':mode==='demo'?'Prepare gifts and load the sleigh.':'Set priorities, advance shifts and load the sleigh.');
 }
 function resetMission():void{
   if(!confirm('Start a new Christmas Eve mission? This will replace the local save.'))return;
-  try{stopIdleTimer();stopAuto();exploring=false;idlePaused=false;saveIdlePrefs();const next=initialState();save(localStorage,next);state=next;yaw=state.heading;pitch=0;closeInteraction();target=HOUSES[0].id;blocked=false;history.length=0;report(playMode==='idle'?'New mission started. Automation is running.':'New mission started. Ask the elves to prepare gifts.');$('#save-status').textContent='Mission saved locally';projectView();updateCamera();updateUI();}
+  try{stopIdleTimer();stopAuto();idlePaused=false;saveIdlePrefs();const next=initialState();save(localStorage,next);state=next;yaw=state.heading;pitch=0;closeInteraction();blocked=false;history.length=0;report(playMode==='idle'?'New mission started. Automation is running.':'New mission started. Ask the elves to prepare gifts.');$('#save-status').textContent='Mission saved locally';projectView();updateCamera();updateUI();}
   catch(error){report('Could not reset the local save.',true);console.error(error);}
 }
 root.addEventListener('click',event=>{
@@ -550,16 +501,13 @@ root.addEventListener('click',event=>{
   if(button.dataset.command==='fullscreen'){void toggleFullscreen();return;}
   if(button.dataset.command==='idle-pause'){toggleIdlePause();return;}
   if(button.dataset.idleSpeed){setIdleSpeed(Number(button.dataset.idleSpeed) as IdleSpeed);return;}
-  if(button.dataset.command==='resume-travel'){exploring=false;queuedWalk=undefined;heldWalk.clear();cancelLane('delivery');report('Automatic deliveries resumed.');updateUI();return;}
   if(button.dataset.walk){walk(button.dataset.walk as Direction);return;}
   const command=button.dataset.command;
   if(activeDemo&&!['talk','inspect','close-interaction','assign-elf','export'].includes(command??''))return;
   if(button.dataset.playMode){setPlayMode(button.dataset.playMode as PlayMode);return;}
-  if(button.dataset.target){target=button.dataset.target;updateUI();return;}
   switch(button.dataset.command){
     case 'demo-next':if(playMode==='idle')resetMission();else void runDemo();break;
-    case 'shift':case 'load':case 'deliver':run({type:button.dataset.command});break;
-    case 'fly':run({type:'fly',destination:target});break;
+    case 'shift':case 'load':run({type:button.dataset.command});break;
     case 'auto':if(autoTimer)stopAuto();else autoTimer=setInterval(()=>{if(!document.hidden&&canOperate({type:'shift'}))run({type:'shift'});},1300);updateUI();break;
     case 'talk':openElf();break;
     case 'inspect':openGift();break;
@@ -639,7 +587,7 @@ async function start():Promise<void>{
   }
   if(renderError)$('#scene-status').textContent='3D viewport unavailable';
   updateUI();
-  if(phase(state)==='won')report('All presents delivered. Merry Christmas!');
-  else if(playMode==='idle'&&!blocked)report(idlePaused?'Automation is paused. Resume when ready.':'Elves and Santa are working automatically. Increase the speed or pause whenever you like.');
+  if(phase(state)==='won')report('All presents loaded. Merry Christmas!');
+  else if(playMode==='idle'&&!blocked)report(idlePaused?'Automation is paused. Resume when ready.':'Elves are working automatically. Increase the speed or pause whenever you like.');
 }
 void start();

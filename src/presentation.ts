@@ -6,9 +6,6 @@ import type { MotionPlan } from './motion.ts';
 
 export type PresentationPlan=CarryPlan|MotionPlan;
 export type Sample={plan:PresentationPlan;sample:number};
-export function ownsSanta(plan?:PresentationPlan):boolean{
-  return plan?.kind==='fly'||plan?.kind==='demo-board'||plan?.kind==='deliver';
-}
 type Instance=ViewportFrame['instances'][number];
 
 /** Apply only the instances a given action moves. Other actions may have committed

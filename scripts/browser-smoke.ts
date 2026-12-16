@@ -24,8 +24,8 @@ try{
   await demo.goto(base+'/'+query);await demo.locator('#viewport canvas').waitFor({state:'visible',timeout:30000});
   await demo.locator('#idle-pause:enabled').waitFor();
   assert.equal(await demo.locator('#app').getAttribute('data-play-mode'),'idle');
-  const revision=()=>demo.evaluate(()=>JSON.parse(localStorage.getItem('santa-simulator:christmas-eve-2')??'{"revision":0}').revision as number);
-  await demo.waitForFunction(()=>JSON.parse(localStorage.getItem('santa-simulator:christmas-eve-2')??'{"revision":0}').revision>0);
+  const revision=()=>demo.evaluate(key=>JSON.parse(localStorage.getItem(key)??'{"revision":0}').revision as number,STORAGE_KEY);
+  await demo.waitForFunction(key=>JSON.parse(localStorage.getItem(key)??'{"revision":0}').revision>0,STORAGE_KEY);
   await demo.locator('#idle-pause').click();
   const pausedRevision=await revision();await demo.waitForTimeout(2100);assert.equal(await revision(),pausedRevision);
   await demo.locator('[data-idle-speed="4"]').click();
@@ -43,16 +43,15 @@ try{
   assert.equal(await demo.locator('#viewport[data-carrying=dispatch]').count(),1);
   // Real-speed overlap: Santa moves with keyboard and touch/button controls while
   // the same warehouse clip keeps playing, without starting a second logistics action.
-  const readState=()=>demo.evaluate(()=>JSON.parse(localStorage.getItem('santa-simulator:christmas-eve-2')!));
+  const readState=()=>demo.evaluate(key=>JSON.parse(localStorage.getItem(key)!),STORAGE_KEY);
   const originState=await readState();
   assert.equal(await demo.locator('[data-walk="south"]').isEnabled(),true);
   await demo.keyboard.down('s');
   await demo.locator('#viewport[data-walking]').waitFor();
-  await demo.waitForFunction(z=>JSON.parse(localStorage.getItem('santa-simulator:christmas-eve-2')!).player[2]>=z+1.59,originState.player[2],{timeout:15000});
+  await demo.waitForFunction(({key,z})=>JSON.parse(localStorage.getItem(key)!).player[2]>=z+1.59,{key:STORAGE_KEY,z:originState.player[2]},{timeout:15000});
   await demo.keyboard.up('s');
   await demo.locator('#viewport[data-walking]').waitFor({state:'detached',timeout:15000});
   assert.equal(await demo.locator('#viewport[data-carrying=dispatch]').count(),1);
-  assert.equal(await demo.locator('#resume-travel').isVisible(),true);
   const moved=await readState();assert.deepEqual(moved.gifts,originState.gifts);assert.equal(moved.minutes,originState.minutes);
   // The onscreen walk pad also works during the carry, including Santa POV.
   await demo.locator('[data-camera="first"]').click();
@@ -62,8 +61,6 @@ try{
   await demo.locator('#viewport[data-walking]').waitFor({state:'detached',timeout:15000});
   assert.ok((await readState()).player[2]<moved.player[2]);
   await demo.locator('[data-camera="workshop"]').click();
-  await demo.locator('#resume-travel').click();
-  assert.equal(await demo.locator('#resume-travel').isVisible(),false);
   await demo.locator('#idle-pause').click();
   assert.equal(await demo.locator('#viewport[data-carrying=dispatch]').count(),1);
   await demo.waitForTimeout(400);
@@ -75,15 +72,15 @@ try{
   await demo.locator('#fullscreen-button').click();
   await demo.locator('#game-scene.is-fullscreen').waitFor();
   assert.equal(await demo.locator('#game-scene #idle-controls').isVisible(),true);
-  await demo.waitForFunction(()=>document.querySelector('#delivered')?.textContent?.trim()==='10 / 10',{},{timeout:90000});
-  assert.match(await demo.locator('#demo-title').innerText(),/Christmas is saved!/);
+  await demo.waitForFunction(()=>document.querySelector('#loaded')?.textContent?.trim()==='10 / 10',{},{timeout:90000});
+  assert.match(await demo.locator('#demo-title').innerText(),/Sleigh loaded!/);
   await demo.locator('#fullscreen-button').click();
   await demo.waitForFunction(()=>!document.querySelector('#game-scene')!.classList.contains('is-fullscreen'));
   await demo.setViewportSize({width:390,height:844});
   assert.equal(await demo.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
   await demo.screenshot({path:'test-results/santa-idle-mobile.png',fullPage:true});
   await demo.evaluate(()=>localStorage.clear());await demo.setViewportSize({width:1360,height:1050});
-  // Real-time overlap from valid reducer snapshots, with enough pending orders to observe both tracks.
+  // Walk during the final load from a saved position away from the sleigh.
   await demo.emulateMedia({reducedMotion:'no-preference'});
   let batch=initialState();
   while(count(batch,'warehouse')<CAPACITY)batch=applyAction(batch,{type:'shift'}).state;
@@ -100,19 +97,14 @@ try{
   assert.equal(await demo.locator('#viewport[data-journey]').count(),0);
   await demo.keyboard.press('s');
   await demo.locator('#viewport[data-carrying="loading"][data-walking]').waitFor();
-  await demo.locator('#idle-pause').click();
-  const loaded=applyAction(batch,{type:'load',by:'elves'}).state;
-  await seed(loaded);
-  await demo.locator('#viewport[data-journey="fly"][data-carrying="dispatch"]').waitFor();
-  const concurrent=await readState();
-  assert.equal(concurrent.location,'pine');
-  assert.equal(count(concurrent,'sleigh'),CAPACITY);
-  assert.ok(count(concurrent,'warehouse')>count(loaded,'warehouse'));
-  assert.equal(await demo.locator('#crew-status').isVisible(),true);
-  await demo.locator('#idle-pause').click();
+  assert.notDeepEqual((await readState()).player,remote.player);
   await demo.screenshot({path:'test-results/santa-independent-workshop.png',fullPage:true});
   await demo.emulateMedia({reducedMotion:'reduce'});
-  await demo.locator('#viewport[data-journey], #viewport[data-carrying]').waitFor({state:'detached'});
+  await demo.locator('#viewport[data-carrying]').waitFor({state:'detached'});
+  const finished=await readState();
+  await demo.keyboard.press('w');
+  assert.notDeepEqual((await readState()).player,finished.player);
+  assert.equal(count(await readState(),'sleigh'),CAPACITY);
   await demo.evaluate(()=>localStorage.clear());
   await demo.goto(base+'/?mode=guided'+(query?'&layout=forma':''));
   await demo.locator('#viewport canvas').waitFor();
@@ -132,7 +124,7 @@ try{
   assert.equal(await demo.locator('#crosshair').isVisible(),true);
   await demo.screenshot({path:'test-results/santa-fullscreen.png'});
   await demo.locator('[data-camera="third"]').click();
-  const expected=['Prepare gifts','Load sleigh','Deliver 2 gifts','Deliver 2 gifts','Deliver 2 gifts','Return & reload','Deliver 2 gifts','Deliver 2 gifts'];
+  const expected=['Prepare gifts','Load sleigh'];
   for(const [i,label] of expected.entries()){
     await demo.locator('#demo-next:enabled').waitFor({timeout:30000});
     assert.equal(await demo.locator('#demo-next').innerText(),label);
@@ -149,10 +141,9 @@ try{
       // Walking away is optional; the guided load action must recover without a manual return.
       for(let n=0;n<4;n++)await demo.locator('[data-walk="west"]').click();
     }
-    if(i===3){await demo.reload();await demo.locator('#demo-next:enabled').waitFor({timeout:30000});assert.match(await demo.locator('#delivered').innerText(),/^4\s*\/ 10$/);}
   }
-  assert.match(await demo.locator('#demo-title').innerText(),/Christmas is saved!/);
-  assert.match(await demo.locator('#delivered').innerText(),/^10\s*\/ 10$/);
+  assert.match(await demo.locator('#demo-title').innerText(),/Sleigh loaded!/);
+  assert.match(await demo.locator('#loaded').innerText(),/^10\s*\/ 10$/);
   await demo.setViewportSize({width:390,height:844});await demo.screenshot({path:'test-results/santa-guided-mobile.png',fullPage:true});
   assert.equal(await demo.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
   // Mobile/embedded browsers without native fullscreen still get a viewport-sized view.
@@ -177,7 +168,6 @@ try{
   await mkdir('test-results',{recursive:true});
   await page.screenshot({path:'test-results/santa-start.png',fullPage:true});
   const click=async(command:string)=>page.locator(`[data-command="${command}"]`).click();
-  const visit=async(id:string)=>{await page.locator(`[data-target="${id}"]`).click();await click('fly');await click('deliver');};
   // First-person mode hides only the display avatar; walk up to an elf and assign a local priority.
   await page.locator('[data-camera="first"]').click();
   assert.equal(await page.locator('#crosshair').isVisible(),true);
@@ -191,9 +181,9 @@ try{
   assert.match(await page.locator('[data-command="talk"]').innerText(),/Merry/);
   await page.keyboard.press('e');
   assert.match(await page.locator('#interaction-title').innerText(),/Merry/);
-  await page.locator('#local-priority').selectOption('pine');
+  await page.locator('#local-priority').selectOption('teddy');
   await click('assign-elf');
-  assert.equal(await page.locator('#priority-packer').inputValue(),'pine');
+  assert.equal(await page.locator('#priority-packer').inputValue(),'teddy');
   assert.match(await page.locator('#interaction-result').innerText(),/Priority assigned/);
   await page.locator('#viewport').screenshot({path:'test-results/santa-pov.png'});
   await page.locator('.viewport-wrap').screenshot({path:'test-results/santa-elf-interaction.png'});
@@ -227,26 +217,23 @@ try{
   await page.keyboard.press('ArrowUp');
   assert.equal(await page.locator('#player-position').innerText(),before);
   assert.equal(await page.locator('#order-list tr').count(),10);
-  assert.match(await page.locator('#order-list').innerText(),/Milo Winterberry.*fictional/s);
+  assert.match(await page.locator('#order-list').innerText(),/Milo Winterberry/s);
   for(let i=0;i<9;i++)await click('shift');
   await page.screenshot({path:'test-results/santa-hub.png',fullPage:true});
   await page.locator('[data-walk="north"]').click();
   await page.keyboard.press('f');
   assert.equal(await page.locator('#interaction-title').innerText(),'Gift label');
-  assert.match(await page.locator('#gift-address').innerText(),/fictional/);
   assert.ok(await page.locator('#gift-recipient').innerText());
   await page.keyboard.press('Escape');
   await page.locator('[data-walk="south"]').click();
-  await click('load');await visit('pine');await visit('frost');await visit('star');
-  assert.match(await page.locator('#delivered').innerText(),/^6\s*\/ 10$/);
+  await click('load');
+  assert.match(await page.locator('#loaded').innerText(),/^10\s*\/ 10$/);
   await page.reload();
   await page.locator('#viewport canvas').waitFor({state:'visible'});
-  assert.match(await page.locator('#delivered').innerText(),/^6\s*\/ 10$/);
-  await page.locator('[data-target="workshop"]').click(); await click('fly');await click('load');
-  await visit('holly');await visit('moon');
-  assert.match(await page.locator('#delivered').innerText(),/^10\s*\/ 10$/);
+  assert.match(await page.locator('#loaded').innerText(),/^10\s*\/ 10$/);
+  assert.match(await page.locator('#loaded').innerText(),/^10\s*\/ 10$/);
   assert.match(await page.locator('#message').innerText(),/Merry Christmas/);
-  assert.equal(await page.locator('[data-command="deliver"]').isDisabled(),true);
+  assert.equal(await page.locator('[data-command="load"]').isDisabled(),true);
   await page.screenshot({path:'test-results/santa-complete.png',fullPage:true});
   const downloadPromise=page.waitForEvent('download');
   await click('export');const download=await downloadPromise;assert.match(download.suggestedFilename(),/\.oi\.json$/);
@@ -254,5 +241,5 @@ try{
   await page.screenshot({path:'test-results/santa-mobile.png',fullPage:true});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
   assert.deepEqual(errors,[]);
-  console.log('Browser smoke: independent loading away from Santa, elf dispatch during flight, simultaneous normal-speed walking and elf carrying, autonomous idle mission, pause/resume, speed, persistent settings, eight-click guided demo, native and fallback fullscreen, detailed mode, WebGL viewport, four camera modes, drag look, proximity elf assignment and gift label, keyboard and button walking, addressed orders, full mission, reload, scene export, mobile layout passed.');
+  console.log('Browser smoke: independent loading away from Santa, walking during loading, simultaneous normal-speed walking and elf carrying, autonomous idle mission, pause/resume, speed, persistent settings, two-click guided demo, native and fallback fullscreen, detailed mode, WebGL viewport, four camera modes, drag look, proximity elf assignment and gift label, keyboard and button walking, gift orders, full mission, reload, scene export, mobile layout passed.');
 }finally{await browser?.close();proc.kill();}

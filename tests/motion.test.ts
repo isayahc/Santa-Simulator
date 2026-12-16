@@ -16,7 +16,7 @@ test('normal walking and workshop carries have bounded consecutive displacements
     assert.ok(dist(pose(motionFrame(walk,t),'santa-player').position,pose(motionFrame(walk,t+50),'santa-player').position)<=WALK_SPEED*.05+.0001);
   }
   const clips=[];
-  while(count(state,'warehouse')<6){
+  while(count(state,'warehouse')<ORDERS.length){
     const before=state;state=applyAction(state,{type:'shift'}).state;
     const carry=planCarry(world,before,state,{type:'shift'});if(carry)clips.push(carry);
   }
@@ -34,26 +34,4 @@ test('normal walking and workshop carries have bounded consecutive displacements
     }
     assert.deepEqual(previous,clip.after);
   }
-});
-test('flight has continuous boarding and landing; the exact loaded gifts travel with the sleigh',async()=>{
-  const world=await createWorldDefinition();let state=initialState();
-  while(count(state,'warehouse')<6)state=applyAction(state,{type:'shift'}).state;
-  state=applyAction(state,{type:'load'}).state;
-  const after=applyAction(state,{type:'fly',destination:'pine'}).state;
-  const flight=planMotion(world,state,after,{type:'fly',destination:'pine'})!;
-  assert.ok(flight.flight);assert.ok(flight.duration>5000);
-  const initial=flight.before;
-  const cargo=ORDERS.filter(o=>state.gifts[o.id]==='sleigh');
-  let previous=motionFrame(flight,0);
-  for(let t=100;t<flight.duration+100;t+=100){
-    const current=motionFrame(flight,t),sleigh=pose(current,'santa-sleigh').position;
-    assert.ok(dist(pose(previous,'santa-player').position,pose(current,'santa-player').position)<.7);
-    assert.ok(dist(pose(previous,'santa-sleigh').position,sleigh)<.7);
-    for(const gift of cargo){
-      const p=pose(current,gift.id).position,old=pose(initial,gift.id).position,from=pose(initial,'santa-sleigh').position;
-      assert.ok(p.every((v,k)=>Math.abs(v-sleigh[k]-(old[k]-from[k]))<1e-8));
-    }
-    previous=current;
-  }
-  assert.deepEqual(previous,flight.after);
 });

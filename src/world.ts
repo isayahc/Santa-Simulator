@@ -1,9 +1,9 @@
-import {model,terrain,cabin,pallet,bench,crate} from './models.ts';
+import {model,terrain,pallet,bench,crate} from './models.ts';
 import type {Asset} from 'open-industries/assets';
 import { loadScene, serializeScene } from 'open-industries/scene';
 import type { Workspace, SceneItem } from 'open-industries/scene';
 import type { ViewportFrame } from 'open-industries/renderer';
-import { HOUSES, ORDERS, ROOM, SCENE_ID, WORKSHOP, MATERIALS, SHIPMENTS, ELVES, STATIONS, SLOTS, STEPS, MISSION, STATION_DEFS, HOLIDAY_TREE, PRODUCTS, offset, TREE_LOCATIONS, getStop, distance } from './scenario.ts';
+import { ORDERS, ROOM, SCENE_ID, WORKSHOP, MATERIALS, SHIPMENTS, ELVES, STATIONS, SLOTS, STEPS, STATION_DEFS, HOLIDAY_TREE, PRODUCTS, offset, TREE_LOCATIONS, distance } from './scenario.ts';
 import type { Vec3 } from './scenario.ts';
 import { initialState, inventory, materialLedger, shipmentStatus, elfPosition } from './game.ts';
 import type { GameState } from './game.ts';
@@ -14,11 +14,10 @@ const item = (id:string,name:string,asset:Asset,position:Vec3,rotation:Vec3=[0,0
 
 /** Construct original assets once; OI validates geometry and the portable scene contract. */
 export async function createWorldDefinition():Promise<World> {
-  const [ground,hubAsset,treeAsset,festive,sleighAsset,santa,stockPallet,lotPallet,...houses] = await Promise.all([
+  const [ground,hubAsset,treeAsset,festive,sleighAsset,santa,stockPallet,lotPallet] = await Promise.all([
     terrain().compile('Snow field'),model('supply-hub','hub').compile(WORKSHOP.name),model('fir','fir').compile('Snowy fir'),model('festive-fir','festival').compile('Christmas tree'),
     model('sleigh','sleigh').compile('Sleigh and reindeer'),model('santa','santa').compile('Santa'),
     pallet('stock-pallet',1,.9).compile('Stock pallet'),pallet('lot-pallet',1.35,.95).compile('Inbound pallet'),
-    ...HOUSES.map(h=>cabin(`house-${h.id}`,h.color).compile(h.name)),
   ]);
   const stations=await Promise.all(STATION_DEFS.map(s=>{
     const shape=s.kind==='bench'?bench(s.asset,s.color,s.width,s.depth):
@@ -35,7 +34,6 @@ export async function createWorldDefinition():Promise<World> {
   const items:SceneItem[]=[
     item('terrain','Snow field',ground,[0,0,0]),item(WORKSHOP.id,WORKSHOP.name,hubAsset,WORKSHOP.position),
     ...STATION_DEFS.map((s,i)=>item(s.id,s.name,stations[i],s.position)),
-    ...HOUSES.map((h,i)=>item(h.id,h.name,houses[i],h.position)),
     item('christmas-tree','Christmas tree',festive,HOLIDAY_TREE),
     ...TREE_LOCATIONS.map(([x,z],i)=>item(`fir-${i}`,'Snowy fir',treeAsset,[x,0,z],[0,i*41,0])),
     item('santa-sleigh','Sleigh and reindeer',sleighAsset,WORKSHOP.parking),item('santa-player','Santa',santa,initial.player),
@@ -45,7 +43,7 @@ export async function createWorldDefinition():Promise<World> {
       ...Array.from({length:ledger.find(q=>q.id===m.id)!.total},(_,n)=>item(`raw-${m.id}-${n}`,m.name,materialAssets[i],[m.position[0]+(n%3-1)*.30,.21+Math.floor(n/6)*.29,m.position[2]+(Math.floor(n/3)%2-.5)*.32],[0,0,0],false)),
     ]),
     ...SHIPMENTS.flatMap((q,i)=>[item(`dock-${q.id}`,q.name+' pallet',lotPallet,q.position),item(`lot-${q.id}`,q.name,lotAssets[i],q.position)]),
-    ...ORDERS.flatMap((g,i)=>[item(g.id,`${g.recipient} · ${g.address}`,gifts[i],WORKSHOP.parking,[0,0,0],false),
+    ...ORDERS.flatMap((g,i)=>[item(g.id,`${g.recipient} · ${g.name}`,gifts[i],WORKSHOP.parking,[0,0,0],false),
       item(`wip-${g.id}`,`${g.recipient}: ${g.name}`,products[PRODUCTS.findIndex(p=>p.id===g.product)],STATIONS[STEPS[0].station],[0,0,0],false)]),
   ];
   const workspace:Workspace={room:ROOM,items,animation:{duration:1,loop:false,tracks:[]}};
@@ -54,8 +52,7 @@ export async function createWorldDefinition():Promise<World> {
 
 /** All dynamic poses, visibility and counts are observations of the single game state. */
 export function project(world:World, state:GameState):Workspace {
-  const parking=getStop(state.location).parking,stock=inventory(state);
-  const cargo=ORDERS.filter(g=>state.gifts[g.id]===MISSION.cargo);
+  const parking=WORKSHOP.parking,stock=inventory(state);
   const items=world.workspace.items.map(i=>{
     if(i.id==='santa-sleigh')return {...i,position:[...parking] as Vec3};
     if(i.id==='santa-player')return {...i,position:[...state.player] as Vec3,rotation:[0,state.heading,0] as Vec3};
@@ -74,9 +71,8 @@ export function project(world:World, state:GameState):Workspace {
     const slot=SLOTS[status];
     if(!slot)return {...i,visible:false};
     const anchor=slot.anchor??STEPS.find(step=>step.active===status)!.station;
-    const base=anchor==='vehicle'?parking:anchor==='destination'?getStop(order.houseId).position:STATIONS[anchor];
-    const n=anchor==='vehicle'?cargo.indexOf(order):anchor==='destination'?
-      ORDERS.filter(o=>o.houseId===order.houseId).indexOf(order):ORDERS.indexOf(order);
+    const base=anchor==='vehicle'?parking:STATIONS[anchor];
+    const n=ORDERS.indexOf(order);
     const {columns=1,rows=1,spacing=[0,0,0]}=slot;
     const column=slot.columnFirst?Math.floor(n/rows)%columns:n%columns;
     const row=slot.columnFirst?n%rows:Math.floor(n/columns)%rows;

@@ -3,7 +3,7 @@ import type { BufferGeometry } from 'three';
 import { parseAsset } from 'open-industries/assets';
 import type { Asset, Part } from 'open-industries/assets';
 import templates from '../scenarios/models.json' with {type:'json'};
-import { HOUSE_SIZE, ROOM } from './scenario.ts';
+import { ROOM } from './scenario.ts';
 import type {Vec3} from './scenario.ts';
 
 const white = '#e9f4ff', wood = '#74503e';
@@ -45,40 +45,10 @@ class Model {
       hierarchy:{id:`${this.id}/root`,name,partIds:this.parts.map(p=>p.id),children:[]},warnings:[]});
   }
 }
-function cabin(id: string, color: string, width = HOUSE_SIZE[0], depth = HOUSE_SIZE[2], height = HOUSE_SIZE[1]): Model {
-  const m=new Model(id), w=width, d=depth, h=height;
-  m.box('Foundation',[w+.35,.28,d+.32],[0,.14,0],'#a6bed0');
-  m.box('Timber walls',[w,h,d],[0,h/2+.25,0],color);
-  const slope=.47, roofW=w/2/Math.cos(slope)+.35;
-  for(const side of [-1,1]) {
-    const center:Vec3=[side*w/4,h+.25+w/4*Math.tan(slope),0];
-    const angle=-side*slope;
-    m.box('Gable roof',[roofW,.25,d+.7],center,'#273a49',[0,0,angle]);
-    m.box('Roof snow',[roofW,.16,d+.73],[center[0],center[1]+.19,0],white,[0,0,angle]);
-  }
-  // Snowy gable ends, decorative facade and gold windows.
-  m.box('Ridge',[.2,.23,d+.75],[0,h+.35+w/2*Math.tan(slope),0],white);
-  m.box('Chimney',[.52,1.25,.57],[w*.28,h+.65,-d*.22],'#805547');
-  m.box('Chimney cap',[.65,.16,.7],[w*.28,h+1.3,-d*.22],white);
-  m.box('Front door',[.83,1.62,.12],[0,1.02,d/2+.06],wood);
-  m.box('Door trim',[1.05,.12,.18],[0,1.91,d/2+.09],white);
-  m.box('Step',[1.35,.18,.68],[0,.15,d/2+.35],'#c6daeb');
-  for(const x of [-w*.3,w*.3]) {
-    m.box('Window frame',[1.06,1.02,.11],[x,1.67,d/2+.05],white);
-    m.box('Warm window',[.86,.82,.12],[x,1.67,d/2+.11],'#ffbf58');
-    m.box('Window mullion',[.07,.89,.14],[x,1.67,d/2+.18],wood);
-    m.box('Window rail',[.91,.07,.14],[x,1.67,d/2+.18],wood);
-  }
-  m.box('Front snow ledge',[w+.07,.12,.31],[0,h+.24,d/2+.12],white);
-  for (let i=0;i<9;i++) m.sphere('Holiday light',.075,[-w*.44+i*w*.11,h+.06,d/2+.15],['#ffc65b','#f45051','#4ed6aa'][i%3]);
-  return m;
-}
 function terrain():Model {
   const m=new Model('snow-field');
   m.box('Snow platform',[ROOM[0]-1,.24,ROOM[1]-1],[0,-.115,0],'#d3e7f3');
-  m.box('Main sleigh trail',[32,.027,3.1],[-2,.003,0],'#9ab9cf');
-  m.box('Village north route',[3.4,.028,29],[6,.005,0],'#9ab9cf');
-  for (const y of [-8,8])m.box('Cross trail',[24,.03,2.1],[5,.004,y],'#a5c3d6');
+  m.box('Loading apron',[8,.027,3.1],[-9,.003,4.3],'#9ab9cf');
   for(const x of [-22,22])for(const z of [-17,17])m.box('Snow bank',[3.2,.23,2.2],[x,.08,z],'#e7f4ff');
   return m;
 }
@@ -120,4 +90,4 @@ function model(id:string,key:string,tint?:string):Model{
   return m;
 }
 
-export {model,terrain,cabin,pallet,bench,crate};
+export {model,terrain,pallet,bench,crate};

@@ -38,7 +38,7 @@ await mkdir('.contract',{recursive:true});
 await writeFile('.contract/santa.oi.json',baseline);
 let game=initial;
 for(let n=0;n<10;n++)game=applyAction(game,{type:'shift'}).state;
-for(const action of [{type:'load'},{type:'fly',destination:'pine'},{type:'deliver'}] as const) game=applyAction(game,action).state;
+game=applyAction(game,{type:'load'}).state;
 const observation=exportScene(world,game);
 const active=JSON.parse(invoke(['validate'],invoke(['import-oi',SCENE_ID],observation)));
 for(const instance of parseScene(observation).instances){
@@ -48,4 +48,4 @@ for(const instance of parseScene(observation).instances){
   assert.equal(actual.visible,instance.visible);
 }
 assert.throws(()=>invoke(['import-oi',SCENE_ID],JSON.stringify({...parseScene(baseline),upAxis:'Z'})));
-console.log('Actual FormaRust import and validation passed: initial layout, completed delivery observation, rejected invalid coordinate frame. Prepared public/forma-world.json.');
+console.log('Actual FormaRust import and validation passed: initial layout, fully loaded sleigh observation, rejected invalid coordinate frame. Prepared public/forma-world.json.');

@@ -28,7 +28,7 @@ test('loading animates exactly the reserved sleigh cargo, with unique visible gi
   while(ORDERS.some(o=>state.gifts[o.id]!=='warehouse'))state=applyAction(state,{type:'shift'}).state;
   const before=state;state=applyAction(before,{type:'load'}).state;
   const clip=planCarry(world,before,state,{type:'load'});assert.ok(clip);
-  assert.equal(clip.moves.length,6);
+  assert.equal(clip.moves.length,ORDERS.length);
   assert.equal(new Set(clip.moves.map(m=>m.role)).size,3);
   assert.deepEqual(clip.moves.map(m=>m.giftId),ORDERS.filter(o=>state.gifts[o.id]==='sleigh').map(o=>o.id));
   for(let t=0;t<=clip.duration;t+=100){
@@ -41,5 +41,4 @@ test('loading animates exactly the reserved sleigh cargo, with unique visible gi
     assert.deepEqual(instance(carryFrame(clip,m.start+m.duration),m.giftId).pose.position,m.to);
   }
   assert.deepEqual(carryFrame(clip,clip.duration),frame(world,state));
-  assert.equal(planCarry(world,state,applyAction(state,{type:'fly',destination:'pine'}).state,{type:'fly',destination:'pine'}),undefined);
 });

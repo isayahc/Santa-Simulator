@@ -1,28 +1,21 @@
 {
-  "version": "christmas-eve-2",
-  "sceneId": "north-pole-village",
+  "version": "workshop-3",
+  "sceneId": "north-pole-workshop",
   "room": [52,42,8],
   "mission": {
     "minutes": 180,
     "shift": 5,
     "load": 2,
-    "deliver": 3,
-    "capacity": 6,
+    "capacity": 10,
     "initial": "unmade",
-    "cargo": "sleigh",
-    "goal": "delivered"
+    "cargo": "sleigh"
   },
   "movement": {
     "step": 0.8,
     "walkSpeed": 1,
-    "flightSpeed": 5,
-    "flightBase": 2,
-    "metersPerMinute": 3,
-    "boardRange": 3.4,
-    "porchRange": 5,
+    "sleighRange": 3.4,
     "talkRange": 2.1,
-    "dismountOffset": [-2.1,0,0],
-    "porchOffset": [0,0,3],
+    "startOffset": [-2.1,0,0],
     "initialHeading": 270,
     "workshopCamera": {
       "eye": [-5.7,8.7,13.5],
@@ -32,50 +25,10 @@
   "workshop": {
     "id": "workshop",
     "name": "North Pole Supply Hub",
-    "address": "1 North Star Depot, Snowbell Village (fictional)",
     "position": [-16,0,0],
     "parking": [-8.3,0,4.3],
     "color": "#a83339"
   },
-  "houseSize": [5.2,2.8,4.3],
-  "parkingOffset": [-1.5,0,4.7],
-  "houses": [
-    {
-      "id": "pine",
-      "name": "Pine Cottage",
-      "address": "12 Evergreen Lane, Snowbell Village (fictional)",
-      "position": [-2,0,-13],
-      "color": "#a63d3f"
-    },
-    {
-      "id": "frost",
-      "name": "Frost House",
-      "address": "27 Frostberry Lane, Snowbell Village (fictional)",
-      "position": [11,0,-12],
-      "color": "#317f82"
-    },
-    {
-      "id": "star",
-      "name": "Star Lodge",
-      "address": "8 Starfall Crescent, Snowbell Village (fictional)",
-      "position": [15,0,1],
-      "color": "#9e603b"
-    },
-    {
-      "id": "holly",
-      "name": "Holly House",
-      "address": "34 Holly Crescent, Snowbell Village (fictional)",
-      "position": [13,0,14],
-      "color": "#326b53"
-    },
-    {
-      "id": "moon",
-      "name": "Moon Cabin",
-      "address": "19 Snowbell Road, Snowbell Village (fictional)",
-      "position": [-1,0,13],
-      "color": "#6e5b91"
-    }
-  ],
   "trees": [
     [-24,-14],
     [-20,-15],
@@ -281,70 +234,60 @@
   "orders": [
     {
       "id": "gift-pine-1",
-      "houseId": "pine",
       "color": "#bf3445",
       "recipient": "Milo Winterberry",
       "product": "toy"
     },
     {
       "id": "gift-pine-2",
-      "houseId": "pine",
       "color": "#bf3445",
       "recipient": "Juniper Snowfinch",
       "product": "teddy"
     },
     {
       "id": "gift-frost-1",
-      "houseId": "frost",
       "color": "#168b71",
       "recipient": "Ivy Frostspark",
       "product": "toy"
     },
     {
       "id": "gift-frost-2",
-      "houseId": "frost",
       "color": "#168b71",
       "recipient": "Theo Icetwig",
       "product": "teddy"
     },
     {
       "id": "gift-star-1",
-      "houseId": "star",
       "color": "#de9e41",
       "recipient": "Poppy Starlight",
       "product": "toy"
     },
     {
       "id": "gift-star-2",
-      "houseId": "star",
       "color": "#de9e41",
       "recipient": "Felix Moonbeam",
       "product": "teddy"
     },
     {
       "id": "gift-holly-1",
-      "houseId": "holly",
       "color": "#4677ab",
       "recipient": "Hazel Hollybloom",
       "product": "toy"
     },
     {
       "id": "gift-holly-2",
-      "houseId": "holly",
       "color": "#4677ab",
       "recipient": "Jasper Pinewhistle",
       "product": "teddy"
     },
     {
       "id": "gift-moon-1",
-      "houseId": "moon",
       "color": "#7857a6",
       "recipient": "Nora Snowdrop",
       "product": "toy"
     },
     {
       "id": "gift-moon-2",
-      "houseId": "moon",
       "color": "#7857a6",
       "recipient": "Otis Bellwhisk",
       "product": "teddy"
@@ -448,14 +391,6 @@
       "spacing": [0.52,0.57,0.56],
       "columnFirst": true,
       "view": "package"
-    },
-    "delivered": {
-      "anchor": "destination",
-      "origin": [-1.1,0.08,2.9],
-      "columns": 4,
-      "rows": 1,
-      "spacing": [0.7,0.57,0],
-      "view": "package"
     }
   },
   "stages": {
@@ -488,18 +423,10 @@
       "label": "Sleigh",
       "detail": "On sleigh",
       "color": "#5ecbab"
-    },
-    "delivered": {
-      "label": "Delivered",
-      "detail": "Delivered",
-      "color": "#77a6ed"
     }
   },
   "schedule": {
     "load": 1800,
-    "shift": 2800,
-    "fly": 2200,
-    "deliver": 1800,
-    "board": 1100
+    "shift": 2800
   }
 }

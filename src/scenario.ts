@@ -2,7 +2,6 @@ import data from '../scenarios/christmas.json' with {type:'json'};
 import {compilePlan} from './runtime.ts';
 
 export type Vec3=[number,number,number];
-export type Stop={id:string;name:string;address:string;position:Vec3;parking:Vec3;color:string};
 export type Material=string;
 export type MaterialCounts=Record<string,number>;
 export type ElfRole=string;
@@ -19,16 +18,13 @@ function index<T extends {id:string}>(rows:T[]){
   return (id:string)=>{const row=map.get(id);if(!row)throw new Error('Unknown declaration: '+id);return row;};
 }
 export const SCENE_ID=data.sceneId, SCENARIO_VERSION=data.version;
-export const ROOM=vector(data.room),HOUSE_SIZE=vector(data.houseSize);
+export const ROOM=vector(data.room);
 export const MISSION=data.mission,MOVEMENT=data.movement;
 export const CAPACITY=MISSION.capacity, START_MINUTES=MISSION.minutes,WALK_STEP=MOVEMENT.step;
-export const WORKSHOP:Stop={...data.workshop,position:vector(data.workshop.position),parking:vector(data.workshop.parking)};
-export const HOUSES:Stop[]=data.houses.map(h=>({...h,position:vector(h.position),parking:offset(vector(h.position),data.parkingOffset)}));
-export const STOPS=[WORKSHOP,...HOUSES];
-const destination=index(HOUSES);
+export const WORKSHOP={...data.workshop,position:vector(data.workshop.position),parking:vector(data.workshop.parking)};
 export const PRODUCTS=data.products;
 const product=index(PRODUCTS);
-export const ORDERS=data.orders.map(o=>({...o,name:product(o.product).name,address:destination(o.houseId).address}));
+export const ORDERS=data.orders.map(o=>({...o,name:product(o.product).name}));
 export const MATERIALS=data.materials.map(m=>({...m,position:vector(m.position)}));
 export const SHIPMENTS=data.shipments.map(q=>({...q,contents:q.contents as Partial<MaterialCounts>,position:vector(q.position)}));
 export const STEPS=data.steps;
@@ -42,7 +38,7 @@ export const READY=FINAL_STEP.output;
 export const SCHEDULE=data.schedule;
 export const WORKSHOP_CAMERA={eye:vector(MOVEMENT.workshopCamera.eye),target:vector(MOVEMENT.workshopCamera.target)};
 export const STAGES:Record<string,{label:string;detail:string;color:string}>=data.stages;
-export const PIPELINE=[MISSION.initial,...STEPS.flatMap(s=>[s.active,s.output]),MISSION.cargo,MISSION.goal];
+export const PIPELINE=[MISSION.initial,...STEPS.flatMap(s=>[s.active,s.output]),MISSION.cargo];
 for(const id of PIPELINE)if(!Object.hasOwn(STAGES,id))throw new Error('Missing stage label: '+id);
 export const DISPATCH=STATIONS[SLOTS[FINAL_STEP.output]?.anchor!];
 export const PACKING=STATIONS[FINAL_STEP.station];
@@ -61,28 +57,30 @@ for(const step of STEPS){
   if(!SLOTS[step.active]||!SLOTS[step.output])throw new Error('Missing display slot for '+step.id);
 }
 for(const slot of Object.values(SLOTS)){
-  if(slot.anchor&&!['vehicle','destination'].includes(slot.anchor))station(slot.anchor);
+  if(slot.anchor&&slot.anchor!=='vehicle')station(slot.anchor);
   vector(slot.origin);if(slot.spacing)vector(slot.spacing);
   for(const size of [slot.columns??1,slot.rows??1]){
     if(!Number.isSafeInteger(size)||size<1)throw new Error('Invalid slot grid.');
   }
   if(!['product','package'].includes(slot.view))throw new Error('Invalid slot view.');
 }
-if(!DISPATCH||!SLOTS[MISSION.cargo]||!SLOTS[MISSION.goal])throw new Error('Missing dispatch or destination slots.');
-for(const v of [ROOM,HOUSE_SIZE,...STATION_DEFS.map(s=>[s.width,s.depth]),[WALK_STEP,MOVEMENT.walkSpeed,MOVEMENT.flightSpeed,MOVEMENT.metersPerMinute]]){
+if(!DISPATCH||!SLOTS[MISSION.cargo])throw new Error('Missing dispatch or sleigh slots.');
+for(const v of [ROOM,...STATION_DEFS.map(s=>[s.width,s.depth]),[WALK_STEP,MOVEMENT.walkSpeed]]){
   if(!v.every(x=>Number.isFinite(x)&&x>0))throw new Error('Invalid dimensions or speed.');
 }
 for(const q of SHIPMENTS){
   if(!MATERIALS.some(m=>m.family===q.family))throw new Error('Missing material family: '+q.family);
 }
-if(!HOUSES.length||ORDERS.some(o=>!o.recipient.trim()||!o.address.trim())||new Set(ORDERS.map(o=>o.recipient)).size!==ORDERS.length)
-  throw new Error('Every order requires a unique recipient and destination.');
+if(CAPACITY<ORDERS.length||ORDERS.some(o=>!o.recipient.trim())||new Set(ORDERS.map(o=>o.recipient)).size!==ORDERS.length)
+  throw new Error('Every order requires a unique recipient and space on the sleigh.');
 export const production=compilePlan({
-  ...MISSION,materials:MATERIALS.map(m=>m.id),shipments:SHIPMENTS,steps:STEPS,
+  // The shared freight ABI requires a separate post-cargo stage even for lines
+  // that finish at loading. The workshop exposes only the stages in PIPELINE.
+  ...MISSION,goal:'unloaded',deliver:1,materials:MATERIALS.map(m=>m.id),shipments:SHIPMENTS,steps:STEPS,
   workers:ELVES.map(w=>({id:w.role,process:w.process,duration:w.duration})),
-  orders:ORDERS.map(o=>({id:o.id,destination:o.houseId,product:o.product})),
+  orders:ORDERS.map(o=>({id:o.id,destination:MISSION.cargo,product:o.product})),
 });
-/** Bind the one active village to validated native station vectors at startup.
+/** Bind the one active workshop to validated native station vectors at startup.
  * Footprints and work poses share those vectors. A rejected edit rolls back as a unit.
  */
 export function bindStations(positions:Map<string,Vec3>):void{
@@ -102,23 +100,19 @@ export function bindStations(positions:Map<string,Vec3>):void{
         throw new Error('Invalid station footprint: '+s.id);
     }
     for(const w of ELVES)if(!walkable(w.idle,WORKSHOP.id,.2)||!walkable(w.work,WORKSHOP.id,.2))throw new Error('Blocked worker: '+w.role);
-    for(const stop of STOPS)if(!walkable(dismount(stop),stop.id))throw new Error('Blocked dismount: '+stop.id);
+    if(!walkable(playerStart(),WORKSHOP.id))throw new Error('Blocked player start.');
   }catch(error){for(const {target,old} of changes)Object.assign(target,old);throw error;}
 }
-export function getStop(id:string):Stop{
-  const s=STOPS.find(p=>p.id===id);if(!s)throw new Error('Unknown destination.');return s;
-}
-export function dismount(stop:Stop):Vec3{return offset(stop.parking,MOVEMENT.dismountOffset);}
-export function porch(stop:Stop):Vec3{return offset(stop.position,MOVEMENT.porchOffset);}
+export function playerStart():Vec3{return offset(WORKSHOP.parking,MOVEMENT.startOffset);}
 export function distance(a:Vec3,b:Vec3):number{return Math.hypot(a[0]-b[0],a[2]-b[2]);}
 const fixed:Footprint[]=[
-  ...HOUSES.map(h=>({center:h.position,width:HOUSE_SIZE[0]+.35,depth:HOUSE_SIZE[2]+.32})),
   ...TREE_LOCATIONS.map(([x,z])=>({center:[x,0,z] as Vec3,width:1.9,depth:1.9})),
   {center:HOLIDAY_TREE,width:2.1,depth:2.1},...HUB_OBSTACLES,
 ];
 /** Fixed geometry and the currently parked sleigh, shared by navigation and reducer validation. */
 export function walkObstacles(location:string):Footprint[]{
-  const park=getStop(location).parking;
+  if(location!==WORKSHOP.id)throw new Error('Unknown workshop.');
+  const park=WORKSHOP.parking;
   return [...fixed,{center:[park[0]+1.1,0,park[2]],width:5.3,depth:1.55}];
 }
 /** Discrete XZ navigation with conservative clearances, not a physical collision engine. */
