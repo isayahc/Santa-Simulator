@@ -1,0 +1,38 @@
+<mujoco model="polar lift">
+<option gravity="0 -9.81 0" timestep="0.005" integrator="implicitfast" cone="elliptic"/>
+<default><geom type="box" friction="1.1 0.01 0.002" solref=".012 1" condim="4"/></default>
+<worldbody>
+<geom name="floor" pos="0 -.1 4" size="2 .1 8.25"/>
+<geom name="deck" pos="0 .08 19.55" size="2.65 .1 7"/>
+<!-- Elevated supports leave a channel for the carrier cross-beams. -->
+<geom name="railL" pos="-.61 .55 16.52" size=".12 .1 2.88"/>
+<geom name="railR" pos=".61 .55 16.52" size=".12 .1 2.88"/>
+<geom name="standL" pos="-.61 .55 -3.335" size=".12 .1 .795"/>
+<geom name="standR" pos=".61 .55 -3.335" size=".12 .1 .795"/>
+<body name="carrier" pos="0 0 0">
+<joint name="track" type="slide" axis="0 0 1"/>
+<geom pos="1.18 .39 0" size=".315 .17 .65" mass="740"/>
+<geom pos=".42 .265 -.42" size=".82 .027 .1" mass="20"/>
+<geom pos=".42 .265 .42" size=".82 .027 .1" mass="20"/>
+<body name="fork">
+<joint name="lift" type="slide" axis="0 1 0"/>
+<geom name="left_tine" pos="-.27 0 0" size=".12 .08 .68" mass="52.5"/>
+<geom name="right_tine" pos=".27 0 0" size=".12 .08 .68" mass="52.5"/>
+<site name="liftpad" type="box" pos="0 .08 0" size=".41 .03 .7"/>
+</body>
+<body name="operator" pos="1.18 .56 0">
+<joint name="balance" type="hinge" axis="1 0 0" stiffness="510" damping="90" range="-12 12"/>
+<geom name="coat" pos="0 .48 0" size=".25 .39 .22" mass="21"/>
+<geom name="head" pos="0 .95 0" type="sphere" size=".27" mass="4"/>
+</body></body>
+<body name="load" pos="0 1.154 14.4">
+<freejoint/><geom name="pallet" size=".78 .5 .65" mass="24"/>
+</body>
+<site name="receiver" type="box" pos="0 .65 -3.3" size=".8 .03 .78"/>
+</worldbody>
+<actuator>
+<position joint="track" kp="39000" kv="12500" forcerange="-8500 8500"/>
+<position joint="lift" kp="195000" kv="24600" forcerange="-14900 14900"/>
+</actuator>
+<sensor><touch name="liftforce" site="liftpad"/><touch name="dockforce" site="receiver"/></sensor>
+</mujoco>

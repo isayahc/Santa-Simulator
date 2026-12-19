@@ -5,3 +5,4 @@ test-results/
 public/forma-world.json
 public/santa-world.oi.json
 runtime/target/
+src/terminal/bridge/target/

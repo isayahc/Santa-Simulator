@@ -1,0 +1,10 @@
+[package]
+name="polar"
+version="0.1.0"
+edition="2021"
+[lib]
+crate-type=["cdylib"]
+[dependencies]
+forma-core={path="../../../.contract/polar-forma/crates/forma-core"}
+[profile.release]
+opt-level="s"

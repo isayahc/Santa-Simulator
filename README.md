@@ -15,6 +15,14 @@ npm run dev
 
 Open the URL printed by Vite (normally `http://127.0.0.1:5173`).
 
+### Polar Freight
+
+Choose **Polar Freight** in the header or open [terminal.html](terminal.html) through Vite. This separate scenario runs a live port, three unloading lanes and a toy line. It starts a new session on reload and leaves your Christmas Eve mission save alone. Use **← Santa** to return.
+
+Choose **Jun · Lift 2** under **Focus entity** and advance to **16×**. Watch the textile bay open as the lift approaches. The two tines carry a 185 kg wool pallet, then unload roughly 1,815 N onto the receiving stand. Choose **Textile shop** to see the conveyor take the pallet through the doorway. Press **Home** in the camera controls to restore the full scene.
+
+See [terminal development notes](src/terminal/README.md) for the physics boundary, verification commands, asset credits and Rust rebuild instructions.
+
 ### Idle mode (default)
 
 The elves receive materials, assemble toys, wrap gifts and load the sleigh. Santa stays wherever you leave him, even when the last gift is loaded.
