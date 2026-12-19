@@ -25,7 +25,7 @@ const root=document.querySelector<HTMLElement>('#app')!;
 root.innerHTML=`
   <header class="topbar">
     <div class="brand"><span class="brand-icon">✦</span><div><h1>Santa Simulator</h1><p>Christmas Eve • Supply chain operations</p></div></div>
-    <div class="header-right"><div class="play-mode" role="group" aria-label="Play mode"><button data-play-mode="idle" class="quiet" aria-pressed="true">Idle</button><button data-play-mode="demo" class="quiet" aria-pressed="false">Guided</button><button data-play-mode="detailed" class="quiet" aria-pressed="false">Detailed</button></div><button data-command="reset" class="quiet">New mission</button></div>
+    <div class="header-right"><a class="quiet terminal-link" href="./terminal.html">Polar Freight ↗</a><div class="play-mode" role="group" aria-label="Play mode"><button data-play-mode="idle" class="quiet" aria-pressed="true">Idle</button><button data-play-mode="demo" class="quiet" aria-pressed="false">Guided</button><button data-play-mode="detailed" class="quiet" aria-pressed="false">Detailed</button></div><button data-command="reset" class="quiet">New mission</button></div>
   </header>
   <section class="stats" aria-label="Mission status">
     <div><span>Gifts loaded</span><strong id="loaded"></strong><div class="meter"><i id="progress"></i></div></div>

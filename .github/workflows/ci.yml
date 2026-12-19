@@ -41,6 +41,7 @@ jobs:
           FORMA_SERVICE_BIN: ${{ github.workspace }}/.contract/FormaRust/target/debug/forma-service
       - run: npm run build
       - run: npm run test:browser
+      - run: npm run test:terminal
       - name: Play from the validated FormaRust layout
         run: npm run test:browser
         env:

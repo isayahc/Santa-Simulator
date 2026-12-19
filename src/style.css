@@ -126,3 +126,4 @@ body.game-fullscreen{overflow:hidden}
 #game-scene.is-fullscreen #idle-controls{width:auto;flex:1}
 #game-scene.is-fullscreen #idle-pipeline{grid-template-columns:1fr 1fr}}
 @media(max-height:500px){#game-scene.is-fullscreen #idle-pipeline{display:none!important}}
+.terminal-link{border-radius:8px;text-decoration:none;font-weight:700}

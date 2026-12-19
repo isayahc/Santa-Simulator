@@ -12,10 +12,12 @@
     "world:export": "node --experimental-strip-types scripts/export-world.ts",
     "world:forma": "node --experimental-strip-types scripts/verify-forma.ts",
     "predev": "npm run world:export",
-    "prebuild": "npm run world:export"
+    "prebuild": "npm run world:export",
+    "test:terminal": "node scripts/terminal-smoke.mjs"
   },
   "type": "module",
   "dependencies": {
+    "@mujoco/mujoco": "4.2.0",
     "open-industries": "0.2.0",
     "three": "0.180.0"
   },
