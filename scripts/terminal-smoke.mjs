@@ -60,7 +60,7 @@ try {
   await mkdir('test-results', { recursive: true });
   const home = server.resolvedUrls.local[0];
   await page.goto(home);
-  assert.equal(await page.locator('nav a').count(), 0);
+  assert.equal(await page.locator('nav a:not(#textStart)').count(), 0);
   await page.locator('#loading').waitFor({ state: 'detached' });
   await page.locator('#pick').selectOption({ label: 'Jun · Lift 2' });
   const pickup = await page.evaluate(() => {

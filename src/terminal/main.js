@@ -1,4 +1,4 @@
-import { catalog, classify, reply } from '../../lib/wishes.js';
+import { catalog, reply } from '../../lib/wishes.js';
 import { phoneRig, listenForTexts } from './phone.js';
 import { buildBay, buildSupports, buildLift, poseLift, updateShutter, intakePose } from './dock.js';
 import * as T from 'three';
@@ -332,6 +332,11 @@ function camera() {
   C.right = -C.left;
   C.top = size / 2;
   C.bottom = -C.top;
+  // Leave room below Santa for the wish desk on portrait phones.
+  if (focus?.type === 'santa' && innerWidth <= 600 && innerHeight > innerWidth && !$('wishCard').hidden) {
+    C.top -= size * 0.13;
+    C.bottom -= size * 0.13;
+  }
   C.updateProjectionMatrix();
   let target =
     focus && !globe
@@ -2210,7 +2215,7 @@ function acceptWish(kind, receipt) {
 function updateWish() {
   const n = activeWish;
   if (!n) {
-    $('wishButton').textContent = '✦ Wish';
+    $('wishButton').textContent = 'Try online';
     return;
   }
   const label =
@@ -2249,15 +2254,6 @@ $('wishClose').onclick = () => openWishes(false);
 $('wishTickets').onchange = (e) => {
   const n = Number(e.target.value);
   if (n) showWish(n, wishOrders.get(n).kind);
-};
-$('wishForm').onsubmit = (e) => {
-  e.preventDefault();
-  const input = $('wishText');
-  if (!input.value.trim() || !F) return;
-  const kind = classify(input.value);
-  input.value = '';
-  input.blur();
-  receiveText(kind);
 };
 $('wishWatch').onclick = () => {
   previousView = null;
@@ -3589,6 +3585,10 @@ async function init() {
   for (let i = 0; i < 2200; i++) tick();
   sync();
   render();
+  document.addEventListener('browser-wish', ({ detail }) => {
+    receiveText(detail.kind);
+    if (!catalog[detail.kind] || activeWish) $('wishAnswer').textContent = detail.reply;
+  });
   $('loading').remove();
   listenForTexts(receiveText);
   requestAnimationFrame(frame);

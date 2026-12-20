@@ -850,3 +850,42 @@ body:has(#wishCard:not([hidden])) #message { display: none; }
 }
 
 #wishSanta { padding: 4px 7px; color: #91f4d4; font-size: 11px; }
+
+#textStart {
+  white-space: nowrap;
+  background: #91f4d4;
+  color: #073833;
+  border-radius: 12px;
+  padding: 10px 13px;
+  text-decoration: none;
+  font: bold 13px system-ui;
+}
+#textStart:hover { background: #c6ffed; }
+#wishCard { width: min(348px, calc(100vw - 20px)); overscroll-behavior: contain; }
+#tryLine, #feedStatus { font-size: 12px; color: #b7d0de; }
+#tryStart { padding: 7px 3px; font-size: 12px; color: #91f4d4; }
+#liveTexts { border-top: 1px solid #ffffff30; padding-top: 13px; margin-top: 7px; }
+#feedStatus { margin: 4px 0 0; }
+#turns { margin: 0; padding: 0; list-style: none; }
+#turns li { margin-top: 12px; padding-left: 10px; border-left: 2px solid #57beaa; font-size: 13px; }
+#turns p { margin: 3px 0 0; color: #c8e0ee; }
+body:has(#wishCard:not([hidden])) #loading { display: none; }
+@media (max-width: 810px) {
+  nav { gap: 1px; }
+  nav button, #textStart { padding: 10px 7px; font-size: 12px; }
+}
+@media (max-width: 520px) {
+  #fps { top: 118px; }
+  nav button, #textStart { padding: 10px 5px; font-size: 11px; }
+}
+@media (max-width: 355px) {
+  nav button, #textStart { padding: 10px 3px; font-size: 10px; }
+}
+
+@media (max-width: 600px) and (orientation: portrait) {
+  #wishCard { top: auto; bottom: 10px; right: 10px; max-height: 43dvh; width: calc(100vw - 20px); padding: 12px; }
+  #wishAnswer { margin: 4px 0 8px; font-size: 14px; }
+  #wishImage { width: 64px; height: 55px; }
+  #wishForm { margin-top: 8px; }
+  body:has(#wishCard:not([hidden])):has(#message:not([hidden])) #detail { visibility: hidden; }
+}
