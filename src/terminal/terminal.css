@@ -787,3 +787,25 @@ aside {
     display: none;
   }
 }
+#message {
+  position: fixed;
+  z-index: 4;
+  right: 18px;
+  top: 116px;
+  color: #113035;
+  background: #91f4d4;
+  box-shadow: 0 4px 18px #00132c44;
+  padding: 11px 14px;
+}
+@media (max-width: 960px) {
+  #message {
+    top: 122px;
+    right: 8px;
+    font-size: 11px;
+    padding: 11px 8px;
+  }
+  body:has(#message:not([hidden])) #pick {
+    max-width: calc(100vw - 166px);
+  }
+}
+body:has(#message:not([hidden])) #fps { visibility: hidden; }
