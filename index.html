@@ -67,7 +67,24 @@
     <nav>
       <button class="on" id="yard">Terminal</button><button id="shop">Workshop</button
       ><button id="world">Globe</button>
+      <button id="wishButton" aria-expanded="false" aria-controls="wishCard">✦ Wish</button>
     </nav>
+    <div id="wishCard" role="region" aria-label="Santa’s wish desk" hidden>
+      <div class="wishHeading"><small>✦  SANTA’S WISH DESK</small><button id="wishSanta" hidden>See Santa</button><button id="wishClose" aria-label="Close wishes">✕</button></div>
+      <p id="wishAnswer" aria-live="polite">What do you want for Christmas? Try an iPhone, a PS5 or a Lamborghini.</p>
+      <div id="wishResult" hidden>
+        <div class="wishProduct">
+          <canvas id="wishImage" width="164" height="140"></canvas>
+          <div><small id="wishLabel"></small><strong id="wishProduct"></strong><span id="wishStatus"></span></div>
+        </div>
+        <button id="wishWatch">Run to my build</button>
+      </div>
+      <select id="wishTickets" aria-label="Previous wishes" hidden><option value="" disabled>Previous wishes</option></select>
+      <form id="wishForm">
+        <input id="wishText" aria-label="Christmas wish" placeholder="I want a…" maxlength="160" required autocomplete="off" />
+        <button type="submit">Ask Santa</button>
+      </form>
+    </div>
     <div hidden id="keySea">
       <span style="color: #ffbd57">┄ Inland</span>　<span style="color: #91f4ff">━ Sea</span>　━ Ice
       escort<br />Tap a supplier for route details

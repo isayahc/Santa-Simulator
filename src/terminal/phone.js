@@ -14,11 +14,18 @@ export function phoneRig(head, [left, right]) {
   box(phone, 0xffdc8a, 0, 0, 0.024, 0.042, 0.042, 0.01).rotation.z = Math.PI / 4;
 
   return (seconds) => {
-    const lift = MathUtils.smoothstep(seconds, 0, 1.05) * (1 - MathUtils.smoothstep(seconds, 5.9, 7));
-    const read = MathUtils.smoothstep(seconds, 0.55, 1.4) * (1 - MathUtils.smoothstep(seconds, 5.6, 6.55));
-    const tap = MathUtils.smoothstep(seconds, 2.9, 3.6) * (1 - MathUtils.smoothstep(seconds, 5, 5.6));
+    const lift =
+      MathUtils.smoothstep(seconds, 0, 1.05) * (1 - MathUtils.smoothstep(seconds, 5.9, 7));
+    const read =
+      MathUtils.smoothstep(seconds, 0.55, 1.4) * (1 - MathUtils.smoothstep(seconds, 5.6, 6.55));
+    const tap =
+      MathUtils.smoothstep(seconds, 2.9, 3.6) * (1 - MathUtils.smoothstep(seconds, 5, 5.6));
     right.rotation.set(1.06 - 1.26 * lift, -0.08 - 0.31 * lift, 0);
-    left.rotation.set(1.06 - 1.26 * tap + 0.035 * Math.sin(14 * seconds) * tap, 0.08 + 0.55 * tap, 0);
+    left.rotation.set(
+      1.06 - 1.26 * tap + 0.035 * Math.sin(14 * seconds) * tap,
+      0.08 + 0.55 * tap,
+      0,
+    );
     head.rotation.set(0.37 * read, 0.18 * read, -0.045 * read);
     phone.rotation.set(-right.rotation.x + 0.27, 0.21, -0.05);
     phone.visible = lift > 0;
@@ -27,19 +34,24 @@ export function phoneRig(head, [left, right]) {
 
 // A missing API is normal on static builds. Never poll a third-party origin.
 export function listenForTexts(receive) {
-  let lastId;
+  const seen = new Set();
   const poll = async () => {
     if (!document.hidden) {
       try {
-        const response = await fetch('./api/linq', { cache: 'no-store', signal: AbortSignal.timeout(5000) });
+        const response = await fetch('./api/linq', {
+          cache: 'no-store',
+          signal: AbortSignal.timeout(5000),
+        });
         if (response.status === 404) return;
         if (!response.ok) throw Error('Linq unavailable');
         if (!response.headers.get('content-type')?.includes('application/json')) return;
-        const { ready, pulse } = await response.json();
+        const { ready, events, pulse } = await response.json();
         if (!ready) return;
-        if (pulse?.id && lastId !== pulse.id) {
-          lastId = pulse.id;
-          receive();
+        for (const item of events ?? (pulse ? [pulse] : [])) {
+          if (!item.id || seen.has(item.id)) continue;
+          seen.add(item.id);
+          if (seen.size > 128) seen.delete(seen.values().next().value);
+          receive(item.kind ?? -1, item.id);
         }
       } catch {
         setTimeout(poll, 10000);

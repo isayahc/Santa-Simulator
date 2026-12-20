@@ -12,12 +12,16 @@ delete process.env.LINQ_API_KEY;
 const { GET, POST } = await import('../api/linq.js');
 // Read the actual rig immediately after a frame, before WebGL discards the buffer.
 const server = await createServer({
-  server: {host: '127.0.0.1', port: 4207, hmr: false},
-  plugins: [{
-    name: 'observe-santa',
-    transform(source, id) {
-      if (!id.endsWith('/src/terminal/main.js')) return;
-      return source.replace('  sampleFrame(now);', `
+  server: { host: '127.0.0.1', port: 4207, hmr: false },
+  plugins: [
+    {
+      name: 'observe-santa',
+      transform(source, id) {
+        if (!id.endsWith('/src/terminal/main.js')) return;
+        return (
+          source.replace(
+            '  sampleFrame(now);',
+            `
         const test = window.observation ??= {};
         if (phoneStart !== null) {
           test.start ??= elapsed;
@@ -29,53 +33,115 @@ const server = await createServer({
               child.children.some(part => part.name === 'phone' && part.visible));
           }
         }
-        sampleFrame(now);`);
+        sampleFrame(now);`,
+          ) +
+          `
+        // Exercise real receipt, MuJoCo and wrapping checks without waiting on wall time.
+        window.verifyWishes = () => {
+          paused = true;
+          function until(done) {
+            for (let step = 0; step < 500000 && !done(); step++) {
+              tick();
+              if (benchFault || lanes.some(l => l.phase === 7)) throw Error(benchFault || 'Lift fault');
+            }
+            if (!done()) throw Error('Wish production stalled');
+            sync();
+          }
+          until(() => bench?.n === 1);
+          for (const text of ['PS5','Jordans','AirPods','a mansion','MacBook','Rolex','train','private jet','Lamborghini','robot']) {
+            acceptWish(classify(text));
+          }
+          until(() => F.read(17) >= 11);
+          return gifts.slice(0,11).map(gift => ({
+            kind: gift.k, toy: gift.toy, name: gift.name, stage: F.gift(gift.n,4),
+            weighed: recipes[gift.k].flatMap(([,q]) => Array(q).fill(0))
+              .every((_,i) => F.weigh_in(gift.n,i) > 0),
+          }));
+        };`
+        );
+      },
     },
-  }],
+  ],
 });
 await server.listen();
 const home = server.resolvedUrls.local[0];
-const bundled = process.env.SANTA_BUNDLED_CHROMIUM === '1' ? (await import('@sparticuz/chromium')).default : null;
+const bundled =
+  process.env.SANTA_BUNDLED_CHROMIUM === '1' ? (await import('@sparticuz/chromium')).default : null;
 let browser;
 try {
   browser = await chromium.launch({
-    executablePath: process.env.CHROMIUM_EXECUTABLE_PATH || await bundled?.executablePath(),
-    args: [...(bundled?.args ?? []), '--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+    executablePath: process.env.CHROMIUM_EXECUTABLE_PATH || (await bundled?.executablePath()),
+    args: [
+      ...(bundled?.args ?? []),
+      '--no-sandbox',
+      '--use-angle=swiftshader',
+      '--enable-unsafe-swiftshader',
+    ],
   });
   const page = await browser.newPage({ viewport: { width: 900, height: 640 } });
   const errors = [];
-  page.on('pageerror', e => errors.push(e.message));
+  page.on('pageerror', (e) => errors.push(e.message));
   await mkdir('test-results', { recursive: true });
-  await page.route('**/api/linq', async route => {
+  await page.route('**/api/linq', async (route) => {
     const response = await GET();
-    await route.fulfill({json: await response.json()});
+    await route.fulfill({ json: await response.json() });
   });
   await page.goto(home);
-  await page.locator('#loading').waitFor({state:'detached'});
+  await page.locator('#loading').waitFor({ state: 'detached' });
   const event = randomUUID();
-  const body = JSON.stringify({ event_type: 'message.received', event_id: event,
-    data: { direction: 'inbound', chat: {owner_handle: {handle: process.env.LINQ_PHONE_NUMBER}},
-      parts: [{type: 'text', value: 'Private test'}] } });
+  const body = JSON.stringify({
+    event_type: 'message.received',
+    event_id: event,
+    data: {
+      direction: 'inbound',
+      chat: { owner_handle: { handle: process.env.LINQ_PHONE_NUMBER } },
+      parts: [{ type: 'text', value: 'Private test. I want an iPhone' }],
+    },
+  });
   const date = new Date();
   const signature = new Webhook(process.env.LINQ_WEBHOOK_SECRET).sign(event, date, body);
-  const request = new Request(home + 'api/linq', {method:'POST',body,headers:{
-    'webhook-id':event,'webhook-timestamp':String(Math.floor(date.getTime()/1000)),'webhook-signature':signature,
-  }});
+  const request = new Request(home + 'api/linq', {
+    method: 'POST',
+    body,
+    headers: {
+      'webhook-id': event,
+      'webhook-timestamp': String(Math.floor(date.getTime() / 1000)),
+      'webhook-signature': signature,
+    },
+  });
   assert.equal((await POST(request.clone())).status, 200);
-  await page.getByText('Checking his phone').waitFor({timeout:15000});
+  const code = (await (await GET()).json()).pulse.id.slice(0, 6).toUpperCase();
+  await page.getByText('Checking his phone').waitFor({ timeout: 15000 });
 
   assert.equal((await POST(request)).status, 204);
   assert.ok(!(await page.locator('body').innerText()).includes('Private test'));
-  await page.locator('#message').waitFor({state:'hidden',timeout:14000});
+  await page.waitForFunction(() => document.getElementById('message').hidden, null, {
+    timeout: 20000,
+  });
   assert.equal(await page.locator('#pick').inputValue(), '');
   assert.ok(await page.locator('#yard.on').count());
+  assert.equal(await page.locator('#wishProduct').innerText(), 'iPine Pro Max');
+  assert.match(await page.locator('#wishAnswer').innerText(), /Three cameras/);
+  assert.equal(await page.locator('#wishTickets option').count(), 2);
   const observed = await page.evaluate(() => window.observation);
   assert.ok(observed.end > observed.start);
   assert.equal(observed.focus, 'santa');
   assert.equal(observed.raised, true);
   await writeFile('test-results/phone.png', Buffer.from(observed.image.split(',')[1], 'base64'));
-  assert.deepEqual(errors,[]);
-  console.log('Signed text → Santa → restored overview. Workshop clock advanced.');
+  const gifts = await page.evaluate(() => window.verifyWishes());
+  assert.deepEqual(
+    gifts.map((g) => g.kind),
+    [4, 5, 6, 7, 8, 9, 10, 0, 1, 2, 3],
+  );
+  assert.ok(gifts.every((g) => g.weighed && g.stage === 2));
+  assert.equal(gifts[0].toy, 'iPine Pro Max');
+  assert.equal(gifts[0].name, 'Wish ' + code);
+  assert.equal(gifts[1].toy, 'PlayStationary 5');
+  await page.locator('#wishTickets').selectOption('1');
+  await page.locator('#wishWatch').click();
+  assert.match(await page.locator('#giftRows').innerText(), /iPine Pro Max/);
+  assert.deepEqual(errors, []);
+  console.log('Signed wish reached the manifest. All 11 recipes weighed and loaded.');
 } finally {
   await browser?.close();
   await server.close();
