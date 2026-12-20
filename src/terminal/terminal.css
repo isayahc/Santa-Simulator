@@ -1,6 +1,76 @@
 [hidden] {
   display: none !important;
 }
+#readings { display: contents; }
+#dispatch {
+  padding: 2px 5px;
+  background: #184259;
+  border-radius: 7px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+#dispatch:hover { background: #245774; }
+#dispatch small { font-size: 9px; letter-spacing: .6px; }
+#dispatch[data-delay="true"] small { color: #ffda86; }
+#dispatch[data-delay="true"] small::before { content: '⚠ '; }
+#toyGoal { display: block; width: 100%; height: 5px; accent-color: #63e7bf; }
+#shift {
+  background: #09263b;
+  color: #f4faff;
+  border: 1px solid #407088;
+  border-radius: 18px;
+  padding: 20px;
+  width: min(440px, 94vw);
+  max-height: 90dvh;
+  font: 14px/1.5 system-ui;
+}
+#shift::backdrop { background: #00182888; }
+#shift form { float: right; }
+#shift h2 { margin: 3px 0; }
+#goalSummary { color: #97ead6; }
+#delivery { border-left: 3px solid #ffda86; padding: 8px 12px; background: #15374c; }
+.filters { display: flex; gap: 12px; color: #a9d9ec; }
+.filters label { flex: 1; min-width: 0; }
+.filters select {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  padding: 8px 4px;
+  border: 1px solid #407088;
+  border-radius: 8px;
+  background: #10364d;
+  color: white;
+  font-size: 14px;
+}
+#events { height: min(37dvh, 320px); overflow: auto; padding: 0; margin-bottom: 0; }
+#events li { display: flex; align-items: baseline; padding: 9px 0; border-top: 1px solid #ffffff20; }
+#events small { flex: 0 0 68px; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+#victory {
+  position: fixed;
+  z-index: 100;
+  top: 30%;
+  left: 50%;
+  width: max-content;
+  max-width: 92vw;
+  transform: translateX(-50%);
+  padding: 18px 24px;
+  border-radius: 16px;
+  background: #ffda86;
+  color: #082239;
+  text-align: center;
+  font: bold 20px system-ui;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #victory { animation: cheer .65s ease-out; }
+  @keyframes cheer { from { opacity: 0; scale: .8; } 65% { scale: 1.05; } }
+}
+@media (max-width: 480px) {
+  footer#stats { gap: 6px; padding: 5px; max-width: 99vw; }
+  #stats #dispatch { font-size: 10px; padding: 3px; }
+  #stats small { letter-spacing: .3px; }
+  #stats #giftButton { padding: 6px 3px; font-size: 10px; }
+}
 * {
   box-sizing: border-box;
 }

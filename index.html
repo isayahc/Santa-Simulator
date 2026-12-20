@@ -104,7 +104,29 @@
       ><button id="jump" hidden>Run to bench</button><button id="watch">Door cam</button
       ><button id="minus">−</button><button id="home">⌂</button><button id="plus">+</button>
     </section>
-    <footer id="stats"></footer>
+    <footer id="stats">
+      <button id="dispatch" aria-haspopup="dialog" title="Toy goal, delivery status and event log">
+        <small>TOYS · LOG ↗</small><span id="goalCount">0 / 2,025</span>
+        <progress id="toyGoal" aria-label="Toys built" max="2025" value="0"></progress>
+      </button>
+      <div id="readings"></div>
+    </footer>
+    <dialog id="shift" aria-labelledby="shiftTitle">
+      <form method="dialog"><button aria-label="Close dispatch log" autofocus>✕</button></form>
+      <small>POLAR FREIGHT / V4</small>
+      <h2 id="shiftTitle">Dispatch log</h2>
+      <div id="goalSummary"></div>
+      <p id="delivery"></p>
+      <div class="filters">
+        <label>Event type<select id="eventType">
+          <option value="">All events</option><option>Freight</option><option>Inspection</option>
+          <option>Pallet</option><option>Workshop</option><option>Sleigh</option>
+        </select></label>
+        <label>Route elf<select id="routeElf"><option value="">All elves</option></select></label>
+      </div>
+      <ol id="events" aria-label="Recent events, newest first"></ol>
+    </dialog>
+    <div id="victory" role="status" hidden>✦  2,025 toys built! Christmas is saved!  ✦</div>
     <script type="module" src="./src/terminal/desk.js"></script>
   </body>
 </html>

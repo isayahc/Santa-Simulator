@@ -17,6 +17,11 @@ const server = await createServer({
           `
       window.dockTest = {
         lanes,C,stores,evidence,
+        toggleHold() {
+          selected = boxes.find(c => F.status(c.id, 1))?.id ?? boxes.at(-1).id;
+          changeHold();
+          sync();
+        },
         advance(until,max=40000) {
           paused=true;
           for(let i=0;i<max&&!until(lanes[1],F);i++) {
@@ -59,6 +64,9 @@ try {
   page.on('pageerror', (error) => errors.push(error.message));
   await mkdir('test-results', { recursive: true });
   const home = server.resolvedUrls.local[0];
+  await page.addInitScript(() => {
+    if (!localStorage.getItem('polar.toys.v4')) localStorage.setItem('polar.toys.v4', '2024');
+  });
   await page.goto(home);
   assert.equal(await page.locator('nav a:not(#textStart)').count(), 0);
   await page.locator('#loading').waitFor({ state: 'detached' });
@@ -75,6 +83,30 @@ try {
     ];
   });
   assert.deepEqual(pickup, [true, 1, false, 1]);
+  await page.locator('#dispatch').click();
+  assert.match(await page.locator('#delivery').innerText(), /Paused|hold/);
+  await page.evaluate(() => window.dockTest.toggleHold());
+  assert.match(await page.locator('#delivery').innerText(), /PF\d+ on hold/);
+  await page.selectOption('#eventType', 'Inspection');
+  assert.match(await page.locator('#events').innerText(), /Manual inspection hold/);
+  await page.evaluate(() => window.dockTest.toggleHold());
+  assert.doesNotMatch(await page.locator('#delivery').innerText(), /on hold/);
+  await page.selectOption('#eventType', 'Freight');
+  await page.selectOption('#routeElf', 'Pip');
+  const freight = await page.locator('#events li').allTextContents();
+  assert.ok(freight.length && freight.every(row => row.includes('Pip ·')));
+  await page.selectOption('#eventType', 'Workshop');
+  assert.match(await page.locator('#events').innerText(), /No matching/);
+  await page.selectOption('#routeElf', '');
+  await page.keyboard.press('Escape');
+  await page.locator('#shift').waitFor({ state: 'hidden' });
+  for (const width of [320, 390, 768]) {
+    await page.setViewportSize({ width, height: 820 });
+    assert.ok(await page.locator('#stats').evaluate(el =>
+      el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().left >= 0
+    ), 'Footer overflow at ' + width);
+  }
+  await page.setViewportSize({ width: 1280, height: 820 });
   await page.screenshot({ path: 'test-results/polar-pickup.png' });
   const haul = await page.evaluate(() => {
     const { advance, lanes, C } = window.dockTest;
@@ -138,6 +170,13 @@ try {
   assert.equal(new Set(result.receipts.map((r) => r.load)).size, result.receipts.length);
   assert.ok(result.receipts.every((r) => Math.abs(r.stand - r.kg * 9.81) < 1 && r.released < 3));
   if (result.voyage) assert.ok(result.voyage.returned === 24 && result.voyage.loaded > 0);
+  await page.evaluate(() => window.dockTest.advance((_, F) => F.read(6) > 0, 150000));
+  assert.equal(await page.locator('#toyGoal').evaluate(el => el.value), 2025);
+  assert.match(await page.locator('#goalCount').innerText(), /Goal met/);
+  if (!result.voyage) assert.ok(await page.locator('#victory').isVisible());
+  await page.locator('#dispatch').click();
+  assert.match(await page.locator('#events').innerText(), /Built/);
+  await page.locator('#shift button').click();
   await page.locator('#world').click();
   await page.locator('#shop').click();
   await page.locator('#menu').click();

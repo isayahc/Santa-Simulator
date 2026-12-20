@@ -1,4 +1,5 @@
 import { catalog, reply } from '../../lib/wishes.js';
+import { createDispatch } from './dispatch.js';
 import { phoneRig, listenForTexts } from './phone.js';
 import { buildBay, buildSupports, buildLift, poseLift, updateShutter, intakePose } from './dock.js';
 import * as T from 'three';
@@ -1008,7 +1009,14 @@ function sync() {
   assembly = F.read(9);
   loaded = F.read(17);
   shopTime = F.read(18);
-  while (gifts.length < made) gifts.push(giftRecord(gifts.length + 1));
+  while (gifts.length < made) {
+    const gift = giftRecord(gifts.length + 1);
+    gifts.push(gift);
+    dispatch.log(elapsed, 'Workshop', gift.id + ' · Built ' + gift.toy);
+  }
+  for (let i = dispatch.loaded; i < loaded; i++)
+    dispatch.log(elapsed, 'Sleigh', gifts[i].id + ' · Loaded for delivery');
+  dispatch.loaded = loaded;
 
   jobs = jobs.map((_, j) => (stock[j] ? (1400 - F.read(10 + j)) / 200 : 0));
   ui();
@@ -1130,7 +1138,6 @@ function frame(now) {
 }
 // North Pole transshipment terminal. Metres, kilograms, seconds.
 const boxes = [],
-  historyLog = [],
   port = group(Y),
   ship = group(Y, 0, 0, 50),
   finish = group(Y);
@@ -1145,9 +1152,12 @@ const ink = 0x1e3441,
   safety = 0xf4b344,
   white = 0xeaf2ec;
 const idOf = (n) => 'PF' + (1001 + n);
+const dispatch = createDispatch(routes);
 const record = (c, note) => {
   c.log.push([Math.round(elapsed), note]);
-  historyLog.push([elapsed, c.id, note]);
+  const type = /inspection|weight|recheck/i.test(note) ? 'Inspection'
+    : /pallet/i.test(note) ? 'Pallet' : 'Freight';
+  dispatch.log(elapsed, type, idOf(c.id) + ' · ' + note, routes[c.k].elf);
   c.note = note;
 };
 function transfer(c, n, note) {
@@ -1939,7 +1949,14 @@ function ui() {
   updateTicket();
   updateWish();
   let footer;
-  let count = boxes.filter((c) => F.status(c.id, 1)).length;
+  const holds = boxes.filter((c) => F.status(c.id, 1));
+  const count = holds.length;
+  dispatch.update({
+    made, loaded, benchFault, assembly, mode, paused,
+    hold: count ? idOf(holds[0].id) : '',
+    fault: lanes.find(l => l.phase === 7),
+    missing: stock.slice(3).flatMap((n, i) => n ? [] : [names[i + 3]]),
+  });
   $('jump').hidden = !workshop || !!bench || !!made || !!chase;
   $('workInfo').hidden = !workshop;
   $('watch').hidden = workshop || globe;
@@ -1966,8 +1983,6 @@ function ui() {
       stock[4] +
       '</div><div><small>WIRE</small>' +
       stock[5] +
-      '</div><div><small>TOYS</small>' +
-      made +
       '</div><button id=giftButton data-action="openGifts">Sleigh ' +
       loaded +
       ' / ∞</button>';
@@ -1981,14 +1996,12 @@ function ui() {
       received +
       '</div><div><small>EMPTIES</small>' +
       returned +
-      '</div><div><small>TOYS</small>' +
-      made +
       '</div><div><small>HOLDS</small><em>' +
       count +
       '</em></div>';
-  if ($('stats').dataset.html !== footer) {
-    $('stats').innerHTML = footer;
-    $('stats').dataset.html = footer;
+  if ($('readings').dataset.html !== footer) {
+    $('readings').innerHTML = footer;
+    $('readings').dataset.html = footer;
   }
   updatePanel();
 }
