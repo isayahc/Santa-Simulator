@@ -20,7 +20,7 @@ async function updateFeed() {
     if (!response.ok) throw Error();
     const { turns } = await response.json();
     status.textContent = turns.length
-      ? 'Names and personal details hidden.'
+      ? 'Catalog summaries only. Names and messages hidden.'
       : 'No texts yet. Send START to Santa.';
     const snapshot = JSON.stringify(turns);
     if (snapshot === lastFeed) return;
@@ -84,6 +84,7 @@ form.onsubmit = async (event) => {
   const message = input.value.trim();
   if (!message || submit.disabled) return;
   submit.disabled = $('tryStart').disabled = true;
+  $('inference').hidden = true;
   submit.textContent = 'Sending…';
   input.blur();
   try {
@@ -91,6 +92,11 @@ form.onsubmit = async (event) => {
     if (input.value.trim() === message) input.value = '';
     $('wishAnswer').textContent = detail.reply;
     document.dispatchEvent(new CustomEvent('browser-wish', { detail }));
+    if (detail.inference) {
+      const { provider, model, ms } = detail.inference;
+      $('inference').textContent = provider + ' · ' + model + ' · ' + ms + ' ms';
+      $('inference').hidden = false;
+    }
     card.scrollTop = 0;
   } catch {
     $('wishAnswer').textContent = 'Santa’s line is busy. Please try again.';

@@ -11,6 +11,7 @@ delete process.env.MS_INGEST_KEY;
 delete process.env.MS_PROJECT_ID;
 delete process.env.LINQ_AUTO_REPLY;
 delete process.env.LINQ_API_KEY;
+delete process.env.SANTA_LUXOR;
 const { GET: turns } = await import('../api/turns.js');
 const { POST: brain } = await import('../api/brain.js');
 const { GET, POST } = await import('../api/linq.js');

@@ -2200,6 +2200,7 @@ function wishId(n) {
   return 'G-' + String(n).padStart(6, '0');
 }
 function showWish(n, kind) {
+  $('inference').hidden = true;
   activeWish = n;
   $('wishTickets').hidden = !wishOrders.size || (n && wishOrders.size < 2);
   $('wishTickets').value = n ? String(n) : '';

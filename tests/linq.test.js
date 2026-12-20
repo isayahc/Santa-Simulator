@@ -10,6 +10,7 @@ delete process.env.MS_INGEST_KEY;
 delete process.env.MS_PROJECT_ID;
 delete process.env.LINQ_AUTO_REPLY;
 delete process.env.LINQ_API_KEY;
+delete process.env.SANTA_LUXOR;
 const { GET, POST } = await import('../api/linq.js');
 
 function deliver({
@@ -175,4 +176,56 @@ test('signed START and a follow-up use the same replies as browser trials, with 
   }
   await api.POST(deliver({ sender: '+12025550191' }));
   assert.notEqual(counters[2][1].hashed_person_id, ping[1].hashed_person_id);
+});
+
+test('Luxor routes indirect wishes on both channels and survives retries and downtime', async t => {
+  const { POST: brain } = await import('../api/brain.js');
+  delete process.env.MS_INGEST_KEY;
+  process.env.LINQ_AUTO_REPLY = 'true';
+  process.env.LINQ_API_KEY = 'test-only';
+  const api = await import('../api/linq.js?luxor');
+  const config = { url: 'https://model.example', token: 'private-test-token', until: Date.now() + 60000 };
+  process.env.SANTA_LUXOR = JSON.stringify(config);
+  t.after(() => { delete process.env.SANTA_LUXOR; });
+  const asks = [], sent = [];
+  let offline = false;
+  t.mock.method(globalThis, 'fetch', async (url, opts) => {
+    if (new URL(url).hostname === 'api.linqapp.com') {
+      sent.push(JSON.parse(opts.body).message.parts[0].value);
+      return new Response(null, { status: sent.length === 1 ? 503 : 200 });
+    }
+    asks.push({ url: String(url), body: opts.body, key: opts.headers.Authorization });
+    if (offline) throw Error('model timeout');
+    const content = JSON.parse(opts.body).max_tokens === 9 ? 'headphones' : 'The elves are tuning up the workshop! Extra sentence. 🎄';
+    return Response.json({ choices: [{ message: { content } }] });
+  });
+  const ask = async message => (await brain(new Request('http://localhost/api/brain', {
+    method: 'POST', body: JSON.stringify({ message }),
+  }))).json();
+  const text = 'Wireless music for my ears, user@example.org +12025550191';
+  assert.equal((await ask('START')).kind, -1);
+  await api.POST(deliver({ text: 'STOP' }));
+  await api.POST(deliver({ text, group: true }));
+  await api.POST(deliver({ text, corrupt: true }));
+  assert.equal(asks.length, 0);
+  const web = await ask(text);
+  assert.equal(web.kind, 7);
+  assert.equal(web.inference.provider, 'Luxor');
+  assert.match(web.reply, /elves.*AirPlanks Max/);
+  assert.doesNotMatch(web.reply, /Extra sentence/);
+  const event = deliver({ text });
+  assert.equal((await api.POST(event.clone())).status, 502);
+  assert.equal((await api.POST(event)).status, 200);
+  assert.equal(sent[0], sent[1]);
+  assert.ok(sent[0].startsWith(web.reply + ' Wish '));
+  assert.equal(asks.length, 4);
+  assert.ok(asks.every(a => a.url === config.url + '/v1/chat/completions' && a.key === 'Bearer ' + config.token));
+  assert.doesNotMatch(JSON.stringify(asks), /example.org|1202555/);
+  assert.doesNotMatch(JSON.stringify(web), /private-test-token|model.example/);
+  offline = true;
+  assert.equal((await ask('PS5')).kind, 5);
+  assert.equal((await ask(text)).kind, -2);
+  process.env.SANTA_LUXOR = JSON.stringify({ ...config, until: 1 });
+  assert.equal((await ask('PS5')).inference, undefined);
+  assert.equal(asks.length, 6);
 });

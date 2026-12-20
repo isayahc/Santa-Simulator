@@ -1,4 +1,4 @@
-import { classify, reply } from '../lib/wishes.js';
+import { answerWish } from '../lib/santa.js';
 
 // Browser trials have no access to chats, the public feed or sender telemetry.
 export async function POST(request) {
@@ -15,6 +15,5 @@ export async function POST(request) {
   }
   const message = body?.message ?? body?.text ?? body?.input;
   if (typeof message !== 'string' || !message.trim() || message.length > 512) return error(400);
-  const kind = classify(message);
-  return Response.json({ kind, reply: reply(kind) }, { headers: { 'Cache-Control': 'no-store' } });
+  return Response.json(await answerWish(message), { headers: { 'Cache-Control': 'no-store' } });
 }

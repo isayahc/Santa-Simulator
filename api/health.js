@@ -1,10 +1,13 @@
 import { verifier, getReplyKey } from '../lib/linq-config.js';
 import { projectId } from '../lib/shipmas.js';
+import { inferenceConfig } from '../lib/santa.js';
 
 export function GET() {
   return Response.json(
     {
       ok: true,
+      version: 5,
+      inferenceConfigured: !!inferenceConfig(),
       webhookConfigured: !!verifier,
       repliesConfigured: !!(verifier && getReplyKey()),
       webCounterConfigured: !!projectId(),

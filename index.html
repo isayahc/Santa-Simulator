@@ -73,6 +73,7 @@
     <div id="wishCard" role="region" aria-label="Santa’s wish desk" hidden>
       <div class="wishHeading"><small>✦  SANTA’S WISH DESK</small><button id="wishSanta" hidden>See Santa</button><button id="wishClose" aria-label="Close wishes">✕</button></div>
       <p id="wishAnswer" aria-live="polite">What do you want for Christmas? Try an iPhone, a PS5 or a Lamborghini.</p>
+      <small id="inference" hidden></small>
       <div id="wishResult" hidden>
         <div class="wishProduct">
           <canvas id="wishImage" width="164" height="140"></canvas>
@@ -85,7 +86,7 @@
         <input id="wishText" aria-label="Christmas wish" placeholder="START or a wish…" maxlength="160" required autocomplete="off" />
         <button type="submit">Ask Santa</button>
       </form>
-      <div id="tryLine"><button type="button" id="tryStart">Try START</button> · Browser only</div>
+      <div id="tryLine"><button type="button" id="tryStart">Try START</button> · Browser only · Leave out personal details</div>
       <div id="liveTexts">
         <small>LIVE TEXTS · LAST FIVE</small>
         <p id="feedStatus">Waiting for Santa’s inbox…</p>
@@ -113,7 +114,7 @@
     </footer>
     <dialog id="shift" aria-labelledby="shiftTitle">
       <form method="dialog"><button aria-label="Close dispatch log" autofocus>✕</button></form>
-      <small>POLAR FREIGHT / V4</small>
+      <small>POLAR FREIGHT / V5</small>
       <h2 id="shiftTitle">Dispatch log</h2>
       <div id="goalSummary"></div>
       <p id="delivery"></p>

@@ -1,4 +1,4 @@
-import { classify, reply } from '../lib/wishes.js';
+import { answerWish } from '../lib/santa.js';
 import { getCache, waitUntil } from '@vercel/functions';
 import { createHash, createHmac } from 'node:crypto';
 import { projectId } from '../lib/shipmas.js';
@@ -46,7 +46,7 @@ async function countSender(handle) {
   }
 }
 
-async function acknowledge(chat, id, kind) {
+async function acknowledge(chat, id, kind, answer) {
   const response = await fetch(
     'https://api.linqapp.com/api/partner/v3/chats/' + chat + '/messages',
     {
@@ -57,7 +57,7 @@ async function acknowledge(chat, id, kind) {
           parts: [
             {
               type: 'text',
-              value: reply(kind) + (kind >= 0 ? ' Wish ' + id.slice(0, 6).toUpperCase() + '.' : ''),
+              value: answer + (kind >= 0 ? ' Wish ' + id.slice(0, 6).toUpperCase() + '.' : ''),
             },
           ],
           idempotency_key: 'polar-' + id,
@@ -106,7 +106,6 @@ export async function POST(request) {
     .map((p) => p.value)
     .join(' ')
     .slice(0, 512);
-  const kind = classify(text);
   const eventId = event.event_id || request.headers.get('webhook-id');
   if (typeof eventId !== 'string') return status(400);
   const id = createHash('sha256').update(eventId).digest('hex');
@@ -114,6 +113,8 @@ export async function POST(request) {
   const seenKey = 'polar-seen-' + id;
   const previous = await cache.get(seenKey);
   if (previous?.done) return status(204);
+  const answer = previous?.answer ?? await answerWish(text);
+  const { kind } = answer;
 
   // Never store the message, sender or chat. Retries share one anonymous gesture.
   const at = previous?.at ?? Date.now();
@@ -122,13 +123,13 @@ export async function POST(request) {
       (item) => at - item.at < 60000 && item.id !== id,
     );
     await cache.set(signal, [...recent.slice(-31), { id, at, kind }], { ttl: 60 });
-    await cache.set(seenKey, { at, done: false }, { ttl: 3900 });
+    await cache.set(seenKey, { at, done: false, answer }, { ttl: 3900 });
     if (data.chat.is_group === false) waitUntil(countSender(data.sender_handle?.handle));
   }
   const turn = { id, at, kind, start: /^\s*start\s*$/i.test(text), sent: false };
   if (replyKey && data.chat.is_group === false && /^[0-9a-f-]{36}$/i.test(data.chat.id)) {
     try {
-      turn.sent = await acknowledge(data.chat.id, id, kind);
+      turn.sent = await acknowledge(data.chat.id, id, kind, answer.reply);
     } catch {
       turn.sent = false;
     }
