@@ -1,3 +1,4 @@
+import { classify, reply } from '../lib/wishes.js';
 import { getCache } from '@vercel/functions';
 import { createHash } from 'node:crypto';
 import { Webhook } from 'standardwebhooks';
@@ -5,31 +6,46 @@ import { Webhook } from 'standardwebhooks';
 // Keep the webhook and the public, anonymous signal in the same regional function.
 const number = process.env.LINQ_PHONE_NUMBER?.trim() || '';
 const secret = process.env.LINQ_WEBHOOK_SECRET?.trim() || '';
-const configured = /^\+[1-9]\d{6,14}$/.test(number) &&
+const configured =
+  /^\+[1-9]\d{6,14}$/.test(number) &&
   Buffer.from(secret.replace(/^whsec_/, ''), 'base64').length >= 16;
 const verifier = configured ? new Webhook(secret) : null;
 const replyKey = process.env.LINQ_AUTO_REPLY === 'true' && process.env.LINQ_API_KEY?.trim();
-const signal = 'polar-phone-v1';
+const signal = 'polar-wishes-v2';
 const status = (code) => new Response(null, { status: code });
 
 export async function GET() {
-  const pulse = verifier ? await getCache().get(signal) : null;
-  return Response.json({ ready: !!verifier, pulse: pulse ?? null }, {
-    headers: { 'Cache-Control': 'no-store', 'Vercel-CDN-Cache-Control': 'max-age=1' },
-  });
+  const recent = verifier ? await getCache().get(signal) : null;
+  const events = (recent ?? []).filter((event) => Date.now() - event.at < 60000);
+  return Response.json(
+    { ready: !!verifier, events, pulse: events.at(-1) ?? null },
+    {
+      headers: { 'Cache-Control': 'no-store', 'Vercel-CDN-Cache-Control': 'max-age=1' },
+    },
+  );
 }
 
-async function acknowledge(chat, id) {
-  const response = await fetch('https://api.linqapp.com/api/partner/v3/chats/' + chat + '/messages', {
-    method: 'POST',
-    headers: { Authorization: 'Bearer ' + replyKey, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ message: {
-      parts: [{ type: 'text', value: 'Ho ho ho! Your message reached the North Pole. Merry Christmas! 🎅' }],
-      idempotency_key: 'polar-' + id,
-    } }),
-    signal: AbortSignal.timeout(3500),
-    redirect: 'error',
-  });
+async function acknowledge(chat, id, kind) {
+  const response = await fetch(
+    'https://api.linqapp.com/api/partner/v3/chats/' + chat + '/messages',
+    {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + replyKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        message: {
+          parts: [
+            {
+              type: 'text',
+              value: reply(kind) + (kind >= 0 ? ' Wish ' + id.slice(0, 6).toUpperCase() + '.' : ''),
+            },
+          ],
+          idempotency_key: 'polar-' + id,
+        },
+      }),
+      signal: AbortSignal.timeout(3500),
+      redirect: 'error',
+    },
+  );
   return response.ok;
 }
 
@@ -46,9 +62,29 @@ export async function POST(request) {
     return status(error instanceof SyntaxError ? 400 : 401);
   }
   const data = event?.data;
-  if (event?.event_type !== 'message.received' || data?.direction !== 'inbound' ||
-      data.chat?.owner_handle?.handle !== number) return status(204);
+  if (
+    event?.event_type !== 'message.received' ||
+    data?.direction !== 'inbound' ||
+    data.chat?.owner_handle?.handle !== number
+  )
+    return status(204);
 
+  const parts = Array.isArray(data.parts)
+    ? data.parts.filter((p) => p?.type === 'text' && typeof p.value === 'string')
+    : [];
+  if (
+    data.chat.is_group ||
+    parts.some((p) =>
+      /^\s*(stop|stopall|unsubscribe|cancel|end|quit|revoke|opt out|help|start)\b/i.test(p.value),
+    )
+  )
+    return status(204);
+  const kind = classify(
+    parts
+      .map((p) => p.value)
+      .join(' ')
+      .slice(0, 512),
+  );
   const eventId = event.event_id || request.headers.get('webhook-id');
   if (typeof eventId !== 'string') return status(400);
   const id = createHash('sha256').update(eventId).digest('hex');
@@ -60,14 +96,20 @@ export async function POST(request) {
   // Never store the message, sender or chat. Retries share one anonymous gesture.
   const at = previous?.at ?? Date.now();
   if (!previous) {
-    await cache.set(signal, { id, at }, { ttl: 30 });
+    const recent = ((await cache.get(signal)) ?? []).filter(
+      (item) => at - item.at < 60000 && item.id !== id,
+    );
+    await cache.set(signal, [...recent.slice(-31), { id, at, kind }], { ttl: 60 });
     await cache.set(seenKey, { at, done: false }, { ttl: 3900 });
   }
-  if (replyKey && data.chat.is_group === false && /^[0-9a-f-]{36}$/i.test(data.chat.id) &&
-      Array.isArray(data.parts) && data.parts.some(p => p?.type === 'text') &&
-      !data.parts.some(p => /^\s*(stop|stopall|unsubscribe|cancel|end|quit|revoke|opt out|help|start)\b/i.test(p?.value))) {
+  if (
+    replyKey &&
+    data.chat.is_group === false &&
+    /^[0-9a-f-]{36}$/i.test(data.chat.id) &&
+    parts.length > 0
+  ) {
     try {
-      if (!await acknowledge(data.chat.id, id)) return status(502);
+      if (!(await acknowledge(data.chat.id, id, kind))) return status(502);
     } catch {
       return status(502);
     }

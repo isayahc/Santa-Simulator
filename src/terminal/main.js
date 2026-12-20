@@ -1,3 +1,4 @@
+import { catalog, classify, reply } from '../../lib/wishes.js';
 import { phoneRig, listenForTexts } from './phone.js';
 import { buildBay, buildSupports, buildLift, poseLift, updateShutter, intakePose } from './dock.js';
 import * as T from 'three';
@@ -423,7 +424,10 @@ canvas.onpointermove = (e) => {
     scale(d(e) / Math.max(1, d(old)));
   } else {
     yaw -= (e.clientX - old.clientX) * 0.008;
-    pitch = Math.max(globe ? -1.45 : 0.15, Math.min(1.48, pitch + (e.clientY - old.clientY) * 0.007));
+    pitch = Math.max(
+      globe ? -1.45 : 0.15,
+      Math.min(1.48, pitch + (e.clientY - old.clientY) * 0.007),
+    );
     camera();
   }
   pointers.set(e.pointerId, e);
@@ -462,7 +466,9 @@ function updateList() {
   );
   let str =
     '<option value="">Focus entity</option>' +
-    available.map((a) => '<option value="' + all.indexOf(a) + '">' + a.title + '</option>').join('');
+    available
+      .map((a) => '<option value="' + all.indexOf(a) + '">' + a.title + '</option>')
+      .join('');
   if (pickList.innerHTML !== str) {
     pickList.innerHTML = str;
     pickList.value = focus ? all.indexOf(focus) : '';
@@ -641,7 +647,16 @@ function pallet(i) {
   if (i === 0 || i === 3) {
     for (let k = 0; k < 7; k++)
       for (let n = -2; n <= 2; n++)
-        box(p, (n + k) % 2 ? 0xe5b77d : 0xc68c53, n * 0.292, -0.26 + k * 0.116, 0, 0.28, 0.105, 1.24);
+        box(
+          p,
+          (n + k) % 2 ? 0xe5b77d : 0xc68c53,
+          n * 0.292,
+          -0.26 + k * 0.116,
+          0,
+          0.28,
+          0.105,
+          1.24,
+        );
   } else if (i === 1) {
     for (let x of [-0.37, 0.37])
       for (let z of [-0.3, 0.3]) {
@@ -713,7 +728,8 @@ for (let [j, l] of lanes.entries()) {
   l.rams = buildLift(car, fork);
   buildSupports(Y, l.axis, false);
   box(Y, blue, l.x + 0.82, 0.11, 4.44, 0.64, 0.22, 16.88);
-  for (const side of [-1, 1]) box(Y, steel, l.x + 0.82 + side * 0.21, 0.218, 4.44, 0.06, 0.006, 16.88);
+  for (const side of [-1, 1])
+    box(Y, steel, l.x + 0.82 + side * 0.21, 0.218, 4.44, 0.06, 0.006, 16.88);
   for (let z of [-3.3, 14.4]) {
     let p = z < 0 ? Y : b;
     box(p, gold, z < 0 ? l.axis : 0, z < 0 ? 0.04 : 1.2, z < 0 ? -2.38 : -1.98, 1.6, 0.06, 0.12);
@@ -909,15 +925,19 @@ function sampleFrame(now) {
   meter.dataset.level = hz >= 57 ? 'good' : hz >= 42 ? 'fair' : 'low';
   const ratio = R.getPixelRatio();
   meter.title =
-    'Rendered frames per second · 60 target · ' + Math.round((ratio / ceiling) * 100) + '% resolution';
-  if (fastForward) {
+    'Rendered frames per second · 60 target · ' +
+    Math.round((ratio / ceiling) * 100) +
+    '% resolution';
+  if (fastForward || chase) {
     good = slow = 0;
     return;
   }
   good = hz >= 59 ? good + 1 : 0;
   slow = hz < 54 ? slow + 1 : 0;
   if (slow >= 2 || good >= 6) {
-    const next = slow ? Math.max(Math.min(0.65, ceiling), ratio * 0.8) : Math.min(ceiling, ratio + 0.1);
+    const next = slow
+      ? Math.max(Math.min(0.65, ceiling), ratio * 0.8)
+      : Math.min(ceiling, ratio + 0.1);
     if (Math.abs(next - ratio) > 0.001) R.setPixelRatio(next);
     good = slow = 0;
   }
@@ -1001,20 +1021,32 @@ $('jump').onclick = () => {
   }
   $('jump').textContent = fastForward ? 'Stop fast run' : 'Run to bench';
 };
-let animatePhone, santaItem, phoneStart = null, previousView;
+let animatePhone,
+  santaItem,
+  phoneStart = null,
+  previousView;
 const message = $('message');
 message.onclick = () => {
   previousView = null;
   follow(santaItem);
 };
-function receiveText() {
+function receiveText(kind, receipt) {
   phoneStart = performance.now();
   message.hidden = false;
   // Only cut away from an unattended overview. Leave inspections and panels open.
-  if (!focus && !globe && !pointers.size && $('panel').hidden && $('orderCard').hidden && !fastForward) {
+  if (
+    !focus &&
+    !globe &&
+    !pointers.size &&
+    $('panel').hidden &&
+    $('orderCard').hidden &&
+    !fastForward
+  ) {
     previousView = { workshop, yaw, pitch, zoom, hint: $('hint').hidden };
     follow(santaItem);
   }
+  $('wishSanta').hidden = focus === santaItem;
+  acceptWish(kind, receipt);
 }
 function updatePhone(now) {
   if (phoneStart === null) return;
@@ -1023,6 +1055,7 @@ function updatePhone(now) {
   if (seconds < 7) return;
   phoneStart = null;
   message.hidden = true;
+  $('wishSanta').hidden = true;
   if (previousView && focus === santaItem) {
     if (previousView.workshop) setShop();
     else view(false);
@@ -1033,11 +1066,18 @@ function updatePhone(now) {
   previousView = null;
 }
 for (const event of ['pointerdown', 'wheel', 'keydown'])
-  window.addEventListener(event, () => { previousView = null; }, { capture: true, passive: true });
+  window.addEventListener(
+    event,
+    () => {
+      previousView = null;
+    },
+    { capture: true, passive: true },
+  );
 
 function frame(now) {
   updatePhone(now);
   const deadline = performance.now() + 8;
+  advanceToWish(deadline);
   if (fastForward) {
     if (
       !workshop ||
@@ -1187,7 +1227,8 @@ function buildPort() {
       box(ship, white, x, 2.02, s * 6.52, 0.062, 0.7, 0.062);
     }
     box(ship, white, -2, 2.35, s * 6.52, 52, 0.07, 0.07);
-    for (let m = 0; m < 3; m++) box(ship, cream, -26, 3 + m * 1.6, 0, 5 - m * 0.5, 2, 9.6 - m * 0.7);
+    for (let m = 0; m < 3; m++)
+      box(ship, cream, -26, 3 + m * 1.6, 0, 5 - m * 0.5, 2, 9.6 - m * 0.7);
     for (let a = -2; a <= 2; a++)
       for (let m = 0; m < 3; m++)
         box(ship, ink, -26 + a * 0.72, 3.36 + m * 1.6, s * (4.82 - m * 0.35), 0.44, 0.6, 0.09);
@@ -1542,7 +1583,8 @@ function fitDoors(c, col) {
       handles.push({ rod, grip });
     }
     if (i === 0) decal(leaf, idOf(c.id), -0.06, 1.91, -s * 0.6, 0.54, 0.165, -Math.PI / 2);
-    else decal(leaf, 'CAUTION', -0.06, 0.42, -s * 0.6, 0.54, 0.18, -Math.PI / 2, '#ffc545', '#152030');
+    else
+      decal(leaf, 'CAUTION', -0.06, 0.42, -s * 0.6, 0.54, 0.18, -Math.PI / 2, '#ffc545', '#152030');
     return { s, leaf, wall, handles };
   });
   c.tag = box(c.leaves[0].leaf, red, -0.19, 0.64, -1.1, 0.068, 0.22, 0.09);
@@ -1553,7 +1595,10 @@ function attendants(l) {
     Object.assign(
       tag(
         body,
-        ['Fern', 'Bram', 'Holly', 'Rune', 'Cleo', 'Ash'][l.j * 2 + i] + ' · Bay ' + (l.j + 1) + ' doors',
+        ['Fern', 'Bram', 'Holly', 'Rune', 'Cleo', 'Ash'][l.j * 2 + i] +
+          ' · Bay ' +
+          (l.j + 1) +
+          ' doors',
         l,
         'elf',
       ),
@@ -1741,7 +1786,13 @@ function updatePanel() {
     held = F.status(c.id, 1),
     done = F.status(c.id, 3),
     seal =
-      stage >= 5 ? 'Empty' : F.status(c.id, 7) ? 'Opened' : !c.tag.visible ? 'Unlatched' : 'S' + c.seal;
+      stage >= 5
+        ? 'Empty'
+        : F.status(c.id, 7)
+          ? 'Opened'
+          : !c.tag.visible
+            ? 'Unlatched'
+            : 'S' + c.seal;
   let html =
     '<div id=rev>FormaRust · Rev ' +
     F.read(8) +
@@ -1763,7 +1814,13 @@ function updatePanel() {
             '<button data-action="selectCargo" data-id="' +
             o.id +
             '" class="' +
-            (o === c ? 'on' : F.status(o.id, 1) ? 'blocked' : F.status(o.id, 0) >= 5 ? 'empty' : '') +
+            (o === c
+              ? 'on'
+              : F.status(o.id, 1)
+                ? 'blocked'
+                : F.status(o.id, 0) >= 5
+                  ? 'empty'
+                  : '') +
             '">' +
             String(o.id + 1).padStart(2, '0') +
             '</button>',
@@ -1866,6 +1923,7 @@ function toggleRoute(i) {
   updatePanel();
 }
 $('menu').onclick = () => {
+  openWishes(false);
   toggleOrder(false);
   $('panel').hidden = !$('panel').hidden;
   panels = globe ? 'routes' : workshop ? 'gifts' : 'freight';
@@ -1874,9 +1932,10 @@ $('menu').onclick = () => {
 function ui() {
   $('benchView').hidden = $('orderButton').hidden = !workshop;
   updateTicket();
+  updateWish();
   let footer;
   let count = boxes.filter((c) => F.status(c.id, 1)).length;
-  $('jump').hidden = !workshop || !!bench || !!made;
+  $('jump').hidden = !workshop || !!bench || !!made || !!chase;
   $('workInfo').hidden = !workshop;
   $('watch').hidden = workshop || globe;
   $('menu').textContent = workshop ? 'Gifts ☰' : 'Manifest';
@@ -1886,13 +1945,15 @@ function ui() {
       .slice(3)
       .map((n, i) => (n ? '' : names[i + 3]))
       .filter(Boolean);
-    $('workInfo').textContent = bench
-      ? liveStep()
-      : assembly
-        ? (assembly < 1200 ? 'Moving materials' : 'Building') + ' · ' + toyNames[made % 4]
-        : missing.length
-          ? 'Waiting for ' + missing.join(', ') + ' · Try 8× or 16×'
-          : 'Ready for the next order';
+    $('workInfo').textContent = chase
+      ? 'Fast run to ' + toyName(chase) + ' · ' + received + ' pallets received'
+      : bench
+        ? liveStep()
+        : assembly
+          ? (assembly < 1200 ? 'Moving materials' : 'Building') + ' · ' + toyName(made + 1)
+          : missing.length
+            ? 'Waiting for ' + missing.join(', ') + ' · Try 8× or 16×'
+            : 'Ready for the next order';
     footer =
       '<div><small>BOARDS</small>' +
       stock[3] +
@@ -1962,7 +2023,10 @@ function crewTask(a) {
       arrival = F.read(19 + j);
     return [
       progress
-        ? ['Sawing boards', 'Making felt', 'Drawing wire'][j] + ' · ' + Math.floor(progress / 14) + '%'
+        ? ['Sawing boards', 'Making felt', 'Drawing wire'][j] +
+          ' · ' +
+          Math.floor(progress / 14) +
+          '%'
         : arrival
           ? 'Receiving ' + names[F.read(22 + j)]
           : assembly && assembly < 1200
@@ -2044,7 +2108,11 @@ function inspect() {
   if (focus.type === 'santa') {
     d.innerHTML =
       '<b>Santa Claus ×</b><br><em>' +
-      (phoneStart !== null ? 'Checking his phone' : made > loaded ? 'Receiving ' + gifts.at(-1).id : 'Watching the gift line') +
+      (phoneStart !== null
+        ? 'Checking his phone'
+        : made > loaded
+          ? 'Receiving ' + gifts.at(-1).id
+          : 'Watching the gift line') +
       '</em><br>' +
       loaded +
       ' gifts aboard · ∞ capacity';
@@ -2093,6 +2161,156 @@ const workshopFloor = group(Y),
   colorsWrap = [0xb62040, 0x237868, 0x3264ae, 0xcd5931],
   ribbon = [gold, cream, 0xfac2be, 0x8ae7cb];
 const toyNames = ['Wooden locomotive', 'Stunt plane', 'Little rover', 'Clockwork robot'];
+const wishOrders = new Map();
+function toyName(n) {
+  const k = F.toy_kind(n);
+  return wishOrders.has(n) ? catalog[k].name : toyNames[k];
+}
+let activeWish = 0,
+  chase = 0;
+const wishCard = $('wishCard');
+function openWishes(open) {
+  wishCard.hidden = !open;
+  $('wishButton').setAttribute('aria-expanded', String(open));
+  if (open) {
+    $('panel').hidden = true;
+    toggleOrder(false);
+    updateWish();
+  }
+}
+function wishId(n) {
+  return 'G-' + String(n).padStart(6, '0');
+}
+function showWish(n, kind) {
+  activeWish = n;
+  $('wishTickets').hidden = !wishOrders.size || (n && wishOrders.size < 2);
+  $('wishTickets').value = n ? String(n) : '';
+  const item = catalog[kind];
+  $('wishResult').hidden = !n;
+  $('wishAnswer').textContent =
+    n || !item ? reply(kind) : 'The bench queue is full. Try again after a gift ships.';
+  if (n) {
+    $('wishProduct').textContent = item.name;
+    const code = wishOrders.get(n).code;
+    $('wishLabel').textContent = (code ? 'Wish ' + code : item.request) + '  /  ' + wishId(n);
+    $('wishImage').getContext('2d').drawImage(photos[kind], 0, 0, 164, 140);
+  }
+  openWishes(true);
+}
+function acceptWish(kind, receipt) {
+  if (!Number.isInteger(kind) || !catalog[kind]) return showWish(0, kind === -1 ? -1 : -2);
+  const n = F.request_toy(kind);
+  if (n) {
+    const code = /^[0-9a-f]{64}$/.test(receipt) ? receipt.slice(0, 6).toUpperCase() : null;
+    wishOrders.set(n, { kind, code });
+    $('wishTickets').add(new Option(wishId(n) + ' · ' + catalog[kind].name, String(n)));
+  }
+  showWish(n, kind);
+}
+function updateWish() {
+  const n = activeWish;
+  if (!n) {
+    $('wishButton').textContent = '✦ Wish';
+    return;
+  }
+  const label =
+    n <= loaded
+      ? 'Aboard the sleigh'
+      : n <= made
+        ? F.gift(n, 4)
+          ? 'On the conveyor'
+          : 'Wrapping'
+        : bench?.n === n
+          ? liveStep()
+          : n === made + 1
+            ? assembly
+              ? 'Materials en route'
+              : 'Waiting for materials'
+            : 'Queued · ' + (n - made - 1) + ' ahead';
+  $('wishStatus').textContent = label;
+  $('wishWatch').textContent =
+    n <= loaded
+      ? 'Find in manifest'
+      : chase === n
+        ? 'Stop fast run'
+        : n <= made
+          ? 'Follow gift'
+          : bench?.n === n
+            ? 'View bench'
+            : 'Run to my build';
+  $('wishButton').textContent = n <= loaded ? '✓ Aboard' : '✦ Wish ' + n;
+}
+$('wishButton').onclick = () => openWishes(wishCard.hidden);
+$('wishSanta').onclick = () => {
+  message.click();
+  $('wishSanta').hidden = true;
+};
+$('wishClose').onclick = () => openWishes(false);
+$('wishTickets').onchange = (e) => {
+  const n = Number(e.target.value);
+  if (n) showWish(n, wishOrders.get(n).kind);
+};
+$('wishForm').onsubmit = (e) => {
+  e.preventDefault();
+  const input = $('wishText');
+  if (!input.value.trim() || !F) return;
+  const kind = classify(input.value);
+  input.value = '';
+  input.blur();
+  receiveText(kind);
+};
+$('wishWatch').onclick = () => {
+  previousView = null;
+  if (chase === activeWish) {
+    chase = 0;
+    updateWish();
+    return;
+  }
+  chase = 0;
+  fastForward = false;
+  $('jump').textContent = 'Run to bench';
+  setShop();
+  openWishes(false);
+  if (activeWish <= loaded) {
+    query = wishId(activeWish);
+    giftPage = 0;
+    openGifts();
+    $('giftSearch').value = query;
+    giftPanel();
+    return;
+  }
+  if (activeWish <= made) follow(movingToy.userData.item);
+  else {
+    follow(toyBench.userData.item);
+    zoom = innerWidth < 620 ? 7.3 : 6.5;
+    if (bench?.n !== activeWish) chase = activeWish;
+  }
+  if (paused) $('pause').click();
+};
+function advanceToWish(deadline) {
+  if (!chase) return;
+  if (
+    paused ||
+    focus?.obj !== toyBench ||
+    !workshop ||
+    benchFault ||
+    boxes.some((c) => F.status(c.id, 1)) ||
+    lanes.some((l) => l.phase === 7)
+  ) {
+    chase = 0;
+    return;
+  }
+  for (let i = 0; i < 500; i++) {
+    if (bench?.n === chase || F.read(6) >= chase || benchFault) {
+      chase = 0;
+      sync();
+      break;
+    }
+    if (i % 16 === 15 && performance.now() > deadline) break;
+    tick();
+  }
+}
+
 const recipients = [
   'Mira',
   'Theo',
@@ -2186,22 +2404,29 @@ const towns = [
   'Cloudhaven',
 ];
 function giftRecord(n) {
+  const k = F.toy_kind(n);
   const code = (n * 613 + 157) % 1024;
   const loads = [0, 1, 2].map((j) => F.gift(n, j));
   return {
     n,
-    id: 'G-' + String(n).padStart(6, '0'),
-    toy: toyNames[(n - 1) % 4],
-    name: recipients[code % 32] + ' ' + families[code >> 5],
-    address:
-      ((n * 73) % 997) +
-      1 +
-      ' ' +
-      streets[(n * 7) % 12] +
-      ', ' +
-      towns[(n * 3) % 8] +
-      ', Winter Isles WI-' +
-      String(10000 + n),
+    id: wishId(n),
+    k,
+    toy: toyName(n),
+    name: wishOrders.has(n)
+      ? wishOrders.get(n).code
+        ? 'Wish ' + wishOrders.get(n).code
+        : 'Your wish'
+      : recipients[code % 32] + ' ' + families[code >> 5],
+    address: wishOrders.has(n)
+      ? 'North Pole pickup'
+      : ((n * 73) % 997) +
+        1 +
+        ' ' +
+        streets[(n * 7) % 12] +
+        ', ' +
+        towns[(n * 3) % 8] +
+        ', Winter Isles WI-' +
+        String(10000 + n),
     loads,
     containers: loads.map((k) => idOf(Math.floor((k - 1) / 3) % 24)),
     born: F.gift(n, 3),
@@ -2215,7 +2440,8 @@ function wrapped(p, x, y, z, n) {
   box(o, c, 0, 0.95, 0, 1.24, 0.18, 1.1);
   box(o, r, 0, 0.53, 0, 0.18, 1.06, 1.12);
   box(o, r, 0, 0.53, 0, 1.25, 1.06, 0.16);
-  for (let s of [-1, 1]) box(o, r, s * 0.17, 1.15, 0, 0.18, 0.102, 0.116, ring).rotation.z = s * 0.34;
+  for (let s of [-1, 1])
+    box(o, r, s * 0.17, 1.15, 0, 0.18, 0.102, 0.116, ring).rotation.z = s * 0.34;
   box(o, white, 0.33, 0.77, 0.535, 0.33, 0.21, 0.03).rotation.z = 0.22;
   return o;
 }
@@ -2223,7 +2449,7 @@ function wrapped(p, x, y, z, n) {
 function toy(p, k) {
   const model = group(p),
     w = 0xe4ad65,
-    c = colorsWrap[k];
+    c = colorsWrap[k % 4];
   const piece = (x, y, z) => group(model, x, y, z);
   function block(color, x, y, z, a, b, d) {
     return box(piece(x, y, z), color, 0, 0, 0, a, b, d);
@@ -2269,6 +2495,94 @@ function toy(p, k) {
     prop.rotation.x = 0.46;
     cylinder(red, 0.97, 0.57, 0, 0.089, 0.2, 'x');
     for (let s of [-1, 1]) block(blue, 0.02, 0.473, s * 0.84, 0.26, 0.06, 0.28);
+  } else if (k === 4) {
+    // A pine phone lying face up. Screen artwork belongs to the painted insert.
+    block(w, 0, 0.09, 0, 1.04, 0.18, 1.84);
+    const face = block(ink, 0, 0.2, 0, 0.97, 0.04, 1.74).parent;
+    box(face, 0x20b3ad, 0, 0.025, 0.02, 0.87, 0.012, 1.38);
+    for (let i = 0; i < 6; i++)
+      box(
+        face,
+        [gold, cream, red, ice, green, white][i],
+        ((i % 3) - 1) * 0.26,
+        0.036,
+        0.12 + Math.floor(i / 3) * 0.3,
+        0.18,
+        0.012,
+        0.18,
+      );
+    for (let i = 0; i < 4; i++)
+      box(face, white, 0.18 + i * 0.055, 0.036, -0.49 - i * 0.025, 0.035, 0.012, 0.06 + i * 0.05);
+    block(steel, 0, 0.235, -0.76, 0.5, 0.03, 0.14);
+    for (const x of [-0.15, 0, 0.15]) cylinder(ice, x, 0.265, -0.76, 0.05, 0.035, 'y');
+    block(gold, 0, 0.235, 0.8, 0.24, 0.03, 0.055);
+  } else if (k === 5) {
+    block(ink, 0, 0.13, 0, 1.34, 0.26, 1.05);
+    const glass = block(0x2196a5, 0, 0.28, 0, 1.2, 0.04, 0.88).parent;
+    for (const x of [-0.11, 0.11]) box(glass, white, x, 0.025, 0, 0.12, 0.016, 0.35);
+    for (const s of [-1, 1])
+      block(s < 0 ? 0x25cbd4 : 0xe74d50, s * 0.83, 0.13, 0, 0.32, 0.26, 1.05);
+    const pad = block(ink, -0.83, 0.295, 0, 0.25, 0.07, 0.08).parent;
+    box(pad, ink, 0, 0, 0, 0.08, 0.07, 0.25);
+    for (const [x, z] of [
+      [0, -1],
+      [1, 0],
+      [0, 1],
+      [-1, 0],
+    ])
+      cylinder(gold, 0.83 + x * 0.1, 0.29, z * 0.13, 0.048, 0.06, 'y');
+  } else if (k === 6) {
+    for (const s of [-1, 1]) block(cream, 0, 0.085, s * 0.39, 1.56, 0.17, 0.62);
+    for (const s of [-1, 1]) block(red, 0, 0.32, s * 0.39, 1.48, 0.3, 0.58);
+    for (const s of [-1, 1]) block(ink, -0.43, 0.61, s * 0.39, 0.61, 0.28, 0.56);
+    for (const s of [-1, 1]) block(gold, -0.43, 0.78, s * 0.39, 0.62, 0.06, 0.57);
+    for (const s of [-1, 1])
+      for (const x of [0.05, 0.32]) block(white, x, 0.49, s * 0.39, 0.092, 0.04, 0.6);
+  } else if (k === 7) {
+    // The headband lies flat, with both cushions facing upward.
+    block(w, 0, 0.085, -0.69, 1.7, 0.17, 0.21);
+    for (const s of [-1, 1]) block(steel, s * 0.74, 0.085, -0.145, 0.22, 0.17, 0.88);
+    for (const s of [-1, 1]) cylinder(0x15766e, s * 0.54, 0.12, 0.61, 0.38, 0.24, 'y');
+    for (const s of [-1, 1]) {
+      const ear = piece(s * 0.54, 0.32, 0.61);
+      tube(ear, ink, 0, 0, 0, 0.35, 0.16);
+      tube(ear, gold, 0, 0.08, 0, 0.18, 0.015);
+    }
+  } else if (k === 8) {
+    block(green, 0, 0.065, 0, 1.86, 0.13, 1.53);
+    block(w, 0, 0.55, 0, 1.45, 0.84, 1.05);
+    for (const s of [-1, 1])
+      block(red, s * 0.43, 1.13, 0, 0.986, 0.12, 1.32).rotation.z = -s * 0.48;
+    block(blue, 0, 0.435, 0.55, 0.32, 0.61, 0.05);
+    for (const s of [-1, 1]) block(ice, s * 0.45, 0.71, 0.55, 0.297, 0.27, 0.05);
+    block(ink, 0.52, 1.379, -0.27, 0.19, 0.36, 0.19);
+  } else if (k === 9) {
+    block(steel, 0, 0.075, 0, 1.69, 0.15, 1.15);
+    cylinder(gold, 0, 0.18, -0.5, 0.065, 1.49, 'x');
+    block(w, 0, 0.778, -0.51, 1.69, 1.09, 0.11);
+    const display = block(blue, 0, 0.78, -0.44, 1.54, 0.94, 0.03).parent;
+    box(display, ice, 0, 0, 0.02, 0.72, 0.05, 0.016);
+    box(display, gold, -0.26, 0, 0.03, 0.2, 0.05, 0.016);
+    const keys = block(ink, 0, 0.173, -0.112, 1.48, 0.046, 0.56).parent;
+    for (let i = 0; i < 24; i++)
+      box(
+        keys,
+        cream,
+        ((i % 8) - 3.5) * 0.174,
+        0.031,
+        (Math.floor(i / 8) - 1) * 0.17,
+        0.139,
+        0.018,
+        0.127,
+      );
+    block(ice, 0, 0.16, 0.363, 0.55, 0.02, 0.306);
+  } else if (k === 10) {
+    cylinder(gold, 0, 0.13, 0, 0.46, 0.26, 'y');
+    cylinder(cream, 0, 0.285, 0, 0.392, 0.05, 'y');
+    for (const s of [-1, 1]) block(0x754834, 0, 0.075, s * 0.715, 0.47, 0.15, 0.57);
+    block(ink, 0.109, 0.322, 0, 0.235, 0.024, 0.041);
+    block(ink, 0, 0.346, -0.14, 0.038, 0.024, 0.311);
+    cylinder(gold, 0.49, 0.13, 0, 0.065, 0.13, 'x');
   } else {
     block(c, 0, 0.6, 0, 0.72, 0.64, 0.5);
     block(steel, 0, 1.21, 0, 0.92, 0.58, 0.62);
@@ -2290,6 +2604,13 @@ const labels = [
   ['Fuselage', 'Wing panels', 'Tail fin', 'Tailplane', 'Propeller', 'Shaft', 'Felt pads'],
   ['Chassis', 'Body', 'Cabin', 'Roof', 'Wheels', 'Axles', 'Light bar', 'Felt seats'],
   ['Torso', 'Head', 'Arms', 'Feet', 'Felt eyes', 'Antenna', 'Spring', 'Wind-up key'],
+  ['Pine case', 'Painted screen', 'Lens mount', 'Wood lenses', 'Home key'],
+  ['Shell', 'Pause screen', 'Grips', 'D-pad', 'Buttons'],
+  ['Soles', 'Uppers', 'Ankle cuffs', 'Trims', 'Laces'],
+  ['Headband', 'Sliders', 'Cups', 'Felt pads'],
+  ['Lawn', 'Walls', 'Roof panels', 'Door', 'Windows', 'Chimney'],
+  ['Base', 'Hinge', 'Lid', 'Display', 'Keyboard', 'Trackpad'],
+  ['Case', 'Dial', 'Straps', 'Hands', 'Crown'],
 ];
 let recipes,
   bench = null,
@@ -2324,7 +2645,8 @@ function setupBench() {
   toolHead.visible = toolHead.rod.visible = toolHead.slide.visible = false;
   for (let x of [-2, 1]) {
     box(p, ink, x, 1.45, -1.57, 0.98, 0.42, 0.38);
-    for (let a of [-1, 1]) box(p, a === 1 ? green : red, x + a * 0.25, 1.71, -1.57, 0.16, 0.14, 0.16);
+    for (let a of [-1, 1])
+      box(p, a === 1 ? green : red, x + a * 0.25, 1.71, -1.57, 0.16, 0.14, 0.16);
   }
   scaleDisplay = document.createElement('canvas');
   scaleDisplay.width = 768;
@@ -2399,7 +2721,7 @@ function buildAssemblyModel(k) {
   return { m: M.MjModel.from_xml_string(xml), list };
 }
 function startAssembly(n) {
-  const k = (n - 1) % 4,
+  const k = F.toy_kind(n),
     { m, list } = (modelsBench[k] ??= buildAssemblyModel(k));
   const d = new M.MjData(m);
   // Only initialize poses here. All subsequent translations are MuJoCo results.
@@ -2574,7 +2896,8 @@ function conveyor(x, z, X, Z, y = 0.85, Yend = y) {
   o.rotation.x = -Math.atan2(v.y, Math.hypot(v.x, v.z));
   box(o, steel, 0, -0.17, 0, 1.98, 0.34, v.length());
   for (let s of [-1, 1]) box(o, brass, s * 0.97, 0.015, 0, 0.09, 0.14, v.length());
-  for (let i = 0.1; i < v.length(); i += 0.53) box(o, deck, 0, 0, i - v.length() / 2, 1.82, 0.05, 0.13);
+  for (let i = 0.1; i < v.length(); i += 0.53)
+    box(o, deck, 0, 0, i - v.length() / 2, 1.82, 0.05, 0.13);
   batch(o);
   for (let i = 0; i < 1; i += 0.25) {
     let pt = a.clone().lerp(b, i);
@@ -2613,7 +2936,11 @@ function buildShop() {
   for (let j = 0; j < 3; j++) {
     let x = (j - 1) * 16,
       end = -6 + (j - 1) * 1.65,
-      store = mark(group(Y, x, 0, -16), ['Timber store', 'Textile store', 'Copper store'][j], 'store');
+      store = mark(
+        group(Y, x, 0, -16),
+        ['Timber store', 'Textile store', 'Copper store'][j],
+        'store',
+      );
     conveyor(lanes[j].axis, -4.13, x, -16, 0.625, 0.825);
     conveyor(x, -18, end, -29);
     for (let side of [-1, 1]) {
@@ -2624,7 +2951,14 @@ function buildShop() {
         box(store, brass, rx, 0.29 + level * 1.27, 0, 4.2, 0.155, 2.28);
     }
     box(store, steel, 0, 0.46, 0, 2.64, 0.81, 3.84);
-    label(store, ['LUMBER   /   BOARDS', 'WOOL   /   FELT', 'COPPER   /   WIRE'][j], 0, 4.3, -2, 7.2);
+    label(
+      store,
+      ['LUMBER   /   BOARDS', 'WOOL   /   FELT', 'COPPER   /   WIRE'][j],
+      0,
+      4.3,
+      -2,
+      7.2,
+    );
     let racks = [];
     for (let k = 0; k < 12; k++) {
       let o = pallet(j + (k >= 6 ? 3 : 0));
@@ -2682,12 +3016,17 @@ function buildShop() {
     );
     e.scale.setScalar(1.37);
     Object.assign(
-      tag(e, x === -8 ? 'Pia · Scale' : x === -5 ? 'Finn · Assembly' : 'Wren · Wrapping', null, 'elf'),
+      tag(
+        e,
+        x === -8 ? 'Pia · Scale' : x === -5 ? 'Finn · Assembly' : 'Wren · Wrapping',
+        null,
+        'elf',
+      ),
       { inside: true, job: x === -8 ? 'Scale' : x === -5 ? 'Assembly' : 'Wrapping' },
     );
     shopHands.push(...e.hands);
   }
-  for (let k = 0; k < 4; k++) {
+  for (let k = 0; k < labels.length; k++) {
     toyKinds.push(toy(movingToy, k));
     let partial = toy(toyBench, k);
     partial.position.y = 1.26;
@@ -2703,7 +3042,8 @@ function buildShop() {
     box(sleigh, brass, -0.18, 2.78, z, 7.35, 0.16, 0.34);
     box(sleigh, red, -3.47, 2.56, z, 0.98, 2.14, 0.35).rotation.z = 0.2;
     box(sleigh, brass, -3.65, 3.65, z, 1.23, 0.16, 0.41).rotation.z = 0.2;
-    for (let dx of [-2.5, 2.6]) box(sleigh, brass, dx, 0.74, z, 0.23, 1.07, 0.22).rotation.z = -0.32;
+    for (let dx of [-2.5, 2.6])
+      box(sleigh, brass, dx, 0.74, z, 0.23, 1.07, 0.22).rotation.z = -0.32;
     const curve = new T.CatmullRomCurve3(
       [
         [-4.35, 0.56],
@@ -2745,7 +3085,10 @@ function buildShop() {
     ]);
     finish(santa, 0.152 * s, 0, 0);
   }
-  weldSuit(santa, santa.children.filter(part => part !== head && !arms.includes(part)));
+  weldSuit(
+    santa,
+    santa.children.filter((part) => part !== head && !arms.includes(part)),
+  );
   animatePhone = phoneRig(head, arms);
   santaItem = santa.userData.item;
   for (let i = 0; i < 8; i++)
@@ -2775,13 +3118,18 @@ function paintShop() {
     if (s.feed.visible) s.feed.position.set(s.x + (s.end - s.x) * run, 1.29, -18 - 11 * run);
   }
   drawAssembly();
-  for (let o of [toyBench, packer, sleigh, ...all.filter((a) => a.type === 'store').map((a) => a.obj)])
+  for (let o of [
+    toyBench,
+    packer,
+    sleigh,
+    ...all.filter((a) => a.type === 'store').map((a) => a.obj),
+  ])
     for (let node of o.children) if (node.isSprite) node.visible = !focus;
   let age = made ? (shopTime - gifts[made - 1].born) / 200 : -1;
   let showing = age >= 0 && age < 10;
   movingToy.visible = showing;
   if (showing) {
-    let k = (made - 1) % 4;
+    let k = gifts[made - 1].k;
     toyKinds.forEach((o, i) => (o.visible = i === k && age < 4));
     parcels.forEach((o, i) => {
       o.visible = i === k && age >= 3;
@@ -2796,7 +3144,7 @@ function paintShop() {
       1.26 + 0.1 * Math.max(0, 1 - age) + Math.max(0, (f - 0.15) * 3.04),
       -30,
     );
-    movingToy.userData.item.title = gifts[made - 1].id + ' · ' + toyNames[k];
+    movingToy.userData.item.title = gifts[made - 1].id + ' · ' + gifts[made - 1].toy;
   }
   if (!showing && focus?.obj === movingToy) follow(sleigh.userData.item);
   pile.forEach((o, i) => (o.visible = i < loaded));
@@ -2851,7 +3199,9 @@ function giftPanel() {
   if (!list.length)
     html +=
       '<p>' +
-      (gifts.length ? 'No matching gifts.' : 'Waiting for boards, felt and wire from the terminal.') +
+      (gifts.length
+        ? 'No matching gifts.'
+        : 'Waiting for boards, felt and wire from the terminal.') +
       '</p>';
   for (let g of list.slice(giftPage * 8, giftPage * 8 + 8)) {
     html +=
@@ -2945,7 +3295,7 @@ function installMonitor() {
     ratio = R.getPixelRatio();
   R.setPixelRatio(1);
   R.setSize(492, 420, false);
-  for (let k = 0; k < 4; k++) {
+  for (let k = 0; k < labels.length; k++) {
     const mesh = toy(scene, k);
     mesh.position.sub(new T.Box3().setFromObject(mesh).getCenter(new V()));
     R.render(scene, cam);
@@ -2989,7 +3339,7 @@ function currentTicket() {
         : F.read(13)
           ? 'Awaiting materials'
           : 'Next order';
-  const k = (n - 1) % 4,
+  const k = F.toy_kind(n),
     rows = recipes[k];
   return { ...gift, k, stage, rows, total: rows.reduce((sum, [, qty, g]) => sum + qty * g, 0) };
 }
@@ -3008,7 +3358,7 @@ function updateTicket() {
     : count
       ? 'Verified · ' + count + ' pieces'
       : 'Waiting for components';
-  const key = data.id + data.stage + msg;
+  const key = data.id + data.toy + data.stage + msg;
   if (key === screenKey) return;
   screenKey = key;
   ticket = { ...data, masses };
@@ -3112,6 +3462,7 @@ function updateTicket() {
   $('scaleLine').textContent = msg;
 }
 function toggleOrder(open) {
+  if (open) openWishes(false);
   if (open && !workshop) setShop();
   $('orderCard').hidden = !open;
   $('orderButton').setAttribute('aria-expanded', String(open));
@@ -3123,7 +3474,10 @@ function toggleOrder(open) {
 $('orderButton').onclick = () => toggleOrder($('orderCard').hidden);
 $('orderClose').onclick = () => toggleOrder(false);
 window.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape') toggleOrder(false);
+  if (event.key === 'Escape') {
+    toggleOrder(false);
+    openWishes(false);
+  }
 });
 
 // Circular speed picker with pointer, keyboard and scroll controls.
@@ -3229,7 +3583,8 @@ async function init() {
     );
   }
   for (let n = 0; n < 24; n++) boxes.push(makeContainer(n));
-  for (let root of [port, Y, ship, ...boxes.map((c) => c.shell), ...lanes.map((l) => l.h)]) batch(root);
+  for (let root of [port, Y, ship, ...boxes.map((c) => c.shell), ...lanes.map((l) => l.h)])
+    batch(root);
   run = sail();
   for (let i = 0; i < 2200; i++) tick();
   sync();

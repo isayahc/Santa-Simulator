@@ -14,7 +14,7 @@ struct Lift {
     y: f64,
 }
 // (pieces, nominal grams). Repeated pieces are verified independently.
-const BOM: [&[(usize, usize)]; 4] = [
+const BOM: [&[(usize, usize)]; 11] = [
     &[
         (1, 78),
         (1, 62),
@@ -46,6 +46,14 @@ const BOM: [&[(usize, usize)]; 4] = [
         (1, 12),
         (1, 8),
     ],
+    // Phone, handheld, sneakers, headphones, home, laptop and watch.
+    &[(1, 48), (1, 8), (1, 7), (3, 2), (1, 3)],
+    &[(1, 51), (1, 9), (2, 14), (1, 3), (4, 1)],
+    &[(2, 18), (2, 13), (2, 7), (2, 3), (4, 1)],
+    &[(1, 15), (2, 9), (2, 19), (2, 6)],
+    &[(1, 39), (1, 57), (2, 16), (1, 5), (2, 4), (1, 7)],
+    &[(1, 54), (1, 8), (1, 36), (1, 9), (1, 12), (1, 3)],
+    &[(1, 22), (1, 7), (2, 9), (2, 1), (1, 3)],
 ];
 #[no_mangle]
 pub extern "C" fn spec(k: usize, row: usize, grams: bool) -> usize {
@@ -92,7 +100,7 @@ pub extern "C" fn bench_sample(
         {
             return false;
         }
-        let k = a.kits % 4;
+        let k = a.recipe(a.kits + 1);
         let Some(target) = BOM[k]
             .iter()
             .flat_map(|(q, g)| std::iter::repeat(*g).take(*q))
@@ -155,6 +163,7 @@ pub extern "C" fn weigh_in(n: usize, index: usize) -> f64 {
 }
 
 struct Yard {
+    wishes: VecDeque<(usize, usize)>,
     bench: Bench,
     inbound: VecDeque<(u64, usize, Vec<String>)>,
     batch: Vec<String>,
@@ -170,7 +179,7 @@ struct Yard {
     landed: usize,
     serial: usize,
 }
-thread_local! {static Y:RefCell<Yard>=RefCell::new(Yard{bench:Bench::default(),inbound:Default::default(),batch:vec![],gifts:vec![],loaded:0,freight:Default::default(),ledger:Ledger::new(vec![]).unwrap(),lifts:Default::default(),bins:Default::default(),timers:[0;4],clock:0,kits:0,landed:0,serial:0});}
+thread_local! {static Y:RefCell<Yard>=RefCell::new(Yard{wishes:VecDeque::new(),bench:Bench::default(),inbound:Default::default(),batch:vec![],gifts:vec![],loaded:0,freight:Default::default(),ledger:Ledger::new(vec![]).unwrap(),lifts:Default::default(),bins:Default::default(),timers:[0;4],clock:0,kits:0,landed:0,serial:0});}
 fn part(k: usize, q: u64) -> Amount {
     Amount {
         material: ["wood", "fiber", "metal"][k % 3].into(),
@@ -178,7 +187,38 @@ fn part(k: usize, q: u64) -> Amount {
         quantity: q,
     }
 }
+/// Reserve an unstarted kit. Material already on the belt belongs to the current order.
+#[no_mangle]
+pub extern "C" fn request_toy(kind: usize) -> usize {
+    Y.with(|v| {
+        let mut a = v.borrow_mut();
+        if kind >= BOM.len() || a.wishes.len() >= 64 {
+            return 0;
+        }
+        let next = a.kits + 1 + usize::from(a.timers[3] != 0);
+        let n = a.wishes.back().map_or(next, |(last, _)| next.max(last + 1));
+        a.wishes.push_back((n, kind));
+        n
+    })
+}
+
+/// Return the locked recipe for completed gifts, reservations and ordinary work.
+#[no_mangle]
+pub extern "C" fn toy_kind(n: usize) -> usize {
+    Y.with(|v| v.borrow().recipe(n))
+}
 impl Yard {
+    fn recipe(&self, n: usize) -> usize {
+        let index = n.saturating_sub(1);
+        if let Some(gift) = self.gifts.get(index) {
+            return gift.kind;
+        }
+        self.wishes
+            .iter()
+            .find(|(ticket, _)| *ticket == n)
+            .map_or(index % 4, |(_, kind)| *kind)
+    }
+
     fn event(&mut self, at: &str, action: Action) {
         let rev = self.ledger.history().events.len() as u64;
         self.ledger
@@ -234,7 +274,9 @@ impl Yard {
     }
     // A standing workshop order plus a new batch every 18 seconds.
     fn pending(&self) -> usize {
-        (12 + self.clock as usize / 3600).saturating_sub(self.kits)
+        (12 + self.clock as usize / 3600)
+            .saturating_sub(self.kits)
+            .max(self.wishes.len())
     }
     fn advance(&mut self) {
         self.clock += 1;
@@ -283,7 +325,15 @@ impl Yard {
                     }
                 }
             }
-            if self.timers[3] == 1200 && self.bench.ready(self.kits % 4) {
+            if self.timers[3] == 1200 && self.bench.ready(self.recipe(self.kits + 1)) {
+                let kind = self.recipe(self.kits + 1);
+                if self
+                    .wishes
+                    .front()
+                    .is_some_and(|(n, _)| *n == self.kits + 1)
+                {
+                    self.wishes.pop_front();
+                }
                 self.timers[3] = 0;
                 self.kits += 1;
                 let inputs = std::mem::take(&mut self.batch);
@@ -296,6 +346,7 @@ impl Yard {
                         .unwrap()
                 });
                 self.gifts.push(Gift {
+                    kind,
                     masses: std::mem::take(&mut self.bench).measured,
                     loads,
                     born: self.clock,
@@ -349,6 +400,7 @@ impl Yard {
     }
 }
 struct Gift {
+    kind: usize,
     masses: Vec<f64>,
     loads: [usize; 3],
     born: u64,

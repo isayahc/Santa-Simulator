@@ -809,3 +809,44 @@ aside {
   }
 }
 body:has(#message:not([hidden])) #fps { visibility: hidden; }
+#wishButton { color: #8df2cb; white-space: nowrap; }
+#wishButton[aria-expanded="true"] { background: #176157; color: #dcfff2; }
+#wishCard {
+  position: fixed; z-index: 7; top: 121px; right: 18px;
+  width: min(312px, calc(100vw - 20px)); padding: 15px;
+  background: #092539f7; border: 1px solid #719aa8; border-radius: 18px;
+  box-shadow: 0 12px 48px #00131f66; max-height: calc(100dvh - 205px); overflow: auto;
+}
+.wishHeading, .wishProduct, #wishForm { display: flex; gap: 10px; align-items: center; }
+.wishHeading { justify-content: space-between; }
+.wishHeading small { color: #ffda86; letter-spacing: 1.7px; }
+#wishClose { padding: 4px 8px; }
+#wishAnswer { margin: 8px 0 14px; font: 500 15px/1.42 system-ui; }
+.wishProduct { background: #143953; border-radius: 12px; padding: 8px; }
+#wishImage { width: 82px; height: 70px; }
+#wishProduct { display: block; margin: 3px 0; font-size: 16px; }
+#wishLabel { text-transform: uppercase; font-size: 9px; letter-spacing: 1px; }
+#wishStatus { font-size: 12px; color: #95eed0; }
+#wishWatch { width: 100%; background: #92eac9; color: #092c30; margin: 9px 0 0; }
+#wishForm { margin-top: 13px; gap: 6px; }
+#wishText, #wishTickets {
+  min-width: 0; width: 100%; border-radius: 10px; background: #051c2d;
+  border: 1px solid #507486; color: white; padding: 9px; font: 14px system-ui;
+}
+#wishText::placeholder { color: #bed5dd; }
+#wishTickets { margin-top: 9px; font-size: 12px; }
+#wishForm button { white-space: nowrap; background: #ffda86; color: #102638; }
+body:has(#wishCard:not([hidden])) #message { display: none; }
+@media (max-width: 1250px) {
+  #wishCard { top: 132px; right: 10px; max-height: calc(100dvh - 214px); }
+}
+@media (max-width: 720px) {
+  nav button { padding: 9px 7px; }
+  #wishCard { top: auto; bottom: 12px; max-height: calc(100dvh - 136px); padding: 12px; }
+  #wishText { font-size: 16px; }
+}
+@media (max-height: 540px) {
+  #wishCard { top: 65px; max-height: calc(100dvh - 72px); }
+}
+
+#wishSanta { padding: 4px 7px; color: #91f4d4; font-size: 11px; }
