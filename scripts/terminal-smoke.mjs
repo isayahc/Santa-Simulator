@@ -55,6 +55,7 @@ try {
   });
   const page = await browser.newPage({ viewport: { width: 1280, height: 820 } });
   const errors = [];
+  await page.route('**/api/linq', route => route.fulfill({ json: { ready: false } }));
   page.on('pageerror', (error) => errors.push(error.message));
   await mkdir('test-results', { recursive: true });
   const home = server.resolvedUrls.local[0];

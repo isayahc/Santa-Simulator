@@ -3,3 +3,6 @@ dist/
 .contract/
 test-results/
 src/terminal/bridge/target/
+.env
+.env.*
+.vercel/

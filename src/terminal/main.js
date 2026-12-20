@@ -1,3 +1,4 @@
+import { phoneRig, listenForTexts } from './phone.js';
 import { buildBay, buildSupports, buildLift, poseLift, updateShutter, intakePose } from './dock.js';
 import * as T from 'three';
 import loadMujoco from '@mujoco/mujoco';
@@ -1000,7 +1001,42 @@ $('jump').onclick = () => {
   }
   $('jump').textContent = fastForward ? 'Stop fast run' : 'Run to bench';
 };
+let animatePhone, santaItem, phoneStart = null, previousView;
+const message = $('message');
+message.onclick = () => {
+  previousView = null;
+  follow(santaItem);
+};
+function receiveText() {
+  phoneStart = performance.now();
+  message.hidden = false;
+  // Only cut away from an unattended overview. Leave inspections and panels open.
+  if (!focus && !globe && !pointers.size && $('panel').hidden && $('orderCard').hidden && !fastForward) {
+    previousView = { workshop, yaw, pitch, zoom, hint: $('hint').hidden };
+    follow(santaItem);
+  }
+}
+function updatePhone(now) {
+  if (phoneStart === null) return;
+  const seconds = Math.max(0, (now - phoneStart) / 1000);
+  animatePhone(seconds);
+  if (seconds < 7) return;
+  phoneStart = null;
+  message.hidden = true;
+  if (previousView && focus === santaItem) {
+    if (previousView.workshop) setShop();
+    else view(false);
+    ({ yaw, pitch, zoom } = previousView);
+    $('hint').hidden = previousView.hint;
+    camera();
+  }
+  previousView = null;
+}
+for (const event of ['pointerdown', 'wheel', 'keydown'])
+  window.addEventListener(event, () => { previousView = null; }, { capture: true, passive: true });
+
 function frame(now) {
+  updatePhone(now);
   const deadline = performance.now() + 8;
   if (fastForward) {
     if (
@@ -2008,7 +2044,7 @@ function inspect() {
   if (focus.type === 'santa') {
     d.innerHTML =
       '<b>Santa Claus ×</b><br><em>' +
-      (made > loaded ? 'Receiving ' + gifts.at(-1).id : 'Watching the gift line') +
+      (phoneStart !== null ? 'Checking his phone' : made > loaded ? 'Receiving ' + gifts.at(-1).id : 'Watching the gift line') +
       '</em><br>' +
       loaded +
       ' gifts aboard · ∞ capacity';
@@ -2689,9 +2725,11 @@ function buildShop() {
   santa.rotation.y = -0.23;
   santa.scale.setScalar(2.22);
   Object.assign(tag(santa, 'Santa Claus', null, 'santa'), { inside: true });
-  makeSuit(santa, suitRed, true);
+  const head = makeSuit(santa, suitRed, true);
+  const arms = [];
   for (let s of [-1, 1]) {
     const sleeve = mittenSleeve(santa, suitRed, s * 0.363, 0.76, 0);
+    arms.push(sleeve);
     sleeve.rotation.x = 1.06;
     sleeve.rotation.y = -s * 0.08;
     const { lathe, finish } = facets();
@@ -2707,7 +2745,9 @@ function buildShop() {
     ]);
     finish(santa, 0.152 * s, 0, 0);
   }
-  weldSuit(santa, [...santa.children]);
+  weldSuit(santa, santa.children.filter(part => part !== head && !arms.includes(part)));
+  animatePhone = phoneRig(head, arms);
+  santaItem = santa.userData.item;
   for (let i = 0; i < 8; i++)
     pile.push(
       wrapped(
@@ -3195,6 +3235,7 @@ async function init() {
   sync();
   render();
   $('loading').remove();
+  listenForTexts(receiveText);
   requestAnimationFrame(frame);
 }
 init().catch((e) => {

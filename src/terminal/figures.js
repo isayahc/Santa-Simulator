@@ -82,7 +82,7 @@ const looks = [
 ];
 let nextLook = 0;
 function makeSuit(root, c, santa = false) {
-  const { lathe, gem, plate, strip, finish } = facets();
+  let { lathe, gem, plate, strip, finish } = facets();
   const I = suitIvory,
     D = 0x392429,
     B = 0xffbd3c,
@@ -152,6 +152,13 @@ function makeSuit(root, c, santa = false) {
     [0.845, 0.11, 0.11],
     [1.036, 0.123, 0.11],
   ]);
+  // Santa can look down at his phone. Keep his coat fixed at the neck.
+  let head;
+  if (santa) {
+    finish(root);
+    ({ lathe, gem, plate, strip, finish } = facets());
+    head = group(root, 0, 0.95, 0);
+  }
   // Cheeks and chin.
   lathe(
     skin,
@@ -309,7 +316,9 @@ function makeSuit(root, c, santa = false) {
   band(trim, 1.365, santa ? 0.135 : 0.088, 0.313, 0.313);
   const [hx, hy] = stations.at(-1);
   gem(santa ? I : B, hx, hy, -0.057, santa ? 0.1 : 0.055, santa ? 0.1 : 0.059, santa ? 0.1 : 0.054);
-  finish(root);
+  if (head) finish(head, 0, -0.95, 0);
+  else finish(root);
+  return head;
 }
 function mittenSleeve(root, c, x, y, z) {
   const { lathe, gem, finish } = facets();

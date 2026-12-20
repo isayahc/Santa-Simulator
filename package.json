@@ -6,13 +6,16 @@
     "dev": "vite --host 127.0.0.1",
     "build": "vite build --target esnext --base ./",
     "preview": "vite preview --host 127.0.0.1",
-    "test": "npm run test:terminal",
+    "test": "node --test tests/linq.test.js && npm run test:terminal",
     "test:browser": "npm run test:terminal",
-    "test:terminal": "node scripts/terminal-smoke.mjs"
+    "test:terminal": "node scripts/terminal-smoke.mjs",
+    "test:phone": "node scripts/phone-smoke.mjs"
   },
   "type": "module",
   "dependencies": {
     "@mujoco/mujoco": "4.2.0",
+    "@vercel/functions": "^4.0.5",
+    "standardwebhooks": "^1.4.2",
     "three": "0.180.0"
   },
   "devDependencies": {
