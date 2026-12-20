@@ -1,115 +1,27 @@
-# 🎅 Santa Simulator
+# Santa Simulator · Polar Freight
 
-**Receive materials. Direct your elves. Load the sleigh before midnight.**
+Follow a shipment from the docks to Santa’s sleigh. Select **Jun · Lift 2** to follow a wool pallet into the textile shop, open **Workshop** to inspect a toy order, or use **Globe** to trace supply routes.
 
-Santa Simulator is a local-first Christmas logistics game built with OpenIndustries. The North Pole Supply Hub has inbound pallets, six raw material stocks, assembly and wrapping benches, and a dispatch area. Load all ten gifts onto the parked sleigh within 180 simulated minutes.
+## Run locally
 
-## Play locally
-
-Requires Node.js 22.16+ and a WebGL-capable browser.
+Use Node.js 22.16 or later and a WebGL-capable browser.
 
 ```sh
 npm ci
 npm run dev
 ```
 
-Open the URL printed by Vite (normally `http://127.0.0.1:5173`).
+Open the root URL printed by Vite. [index.html](index.html) loads [src/terminal/main.js](src/terminal/main.js). This is the only simulator. Existing links to `terminal.html` redirect here. Reloading starts a fresh voyage.
 
-### Idle mode (default)
-
-The elves receive materials, assemble toys, wrap gifts and load the sleigh. Santa stays wherever you leave him, even when the last gift is loaded.
-
-Hold **WASD**, the arrow keys or a walk pad button to move at 1.8 m/s. Release to stop. Movement follows the camera as you turn. Diagonal input keeps the same speed. Reduced motion keeps individual steps. **Pause** stops new tasks and lets active movements finish. **1×**, **2×** and **4×** shorten waits between jobs while preserving walking speed. Preferences survive reload. Automation runs only in a visible tab.
-
-Use **Guided** for two steps or **Detailed** for individual controls. All three modes share the same saved mission.
-
-### Guided demo
-
-Choose **Prepare gifts** to run the remaining production shifts, then **Load sleigh** to send the elves to dispatch. Both tasks use the same recipes, inventory and clock as idle mode. You can walk, look around and talk to nearby workers during production.
-
-Merry carries wrapped gifts from the packing bench to dispatch. During loading, three elves carry the parcels to their assigned slots. Santa and the elves have independent animation tracks. Reduced motion skips the animations. Choose **Fullscreen** or press **M** to expand the scene.
-
-### Detailed mode
-
-Switch to **Detailed** in the header (or open `/?mode=detailed`) to use the full individual logistics controls. All three modes share the same mission save.
-
-1. Set each elf's priority in **Elf crew**. Pip receives supplier pallets; Tinsel assembles wooden toys or teddy bears; Merry wraps and labels finished products.
-2. **Advance shift** by five simulated minutes, or use **Run workshop** to advance automatically (pause whenever you want). Priority changes take effect on the next feasible job, not mid-job.
-3. Switch between **Santa POV**, **Third person**, and **Management** (or press **C**). In character views, **WASD**, arrow keys and the on-screen pad move relative to the camera; drag the viewport or press **Q/R** to look around. The management view uses compass-relative movement, orbit dragging and scroll zoom.
-4. Walk within 2.1 metres of an elf and press **E** (or tap **Talk**) to view their active job and assign the next priority. Walk near a wrapped present and press **F** (or tap **Read gift label**) to inspect its recipient and contents. Press **Escape** to close a conversation or label.
-5. Check the material ledger and incoming shipments. Choose **Load sleigh** from anywhere to have the elves load ready gifts. You can load in several batches.
-
-The six supplier lots contain exactly enough materials for ten orders. Wooden toys consume two wood and one paint. Teddy bears consume two cloth and one stuffing. Wrapping consumes one paper and one ribbon per gift. Workers reserve inputs at job start. Shifts and loading spend simulated time. Walking and priority changes are free.
-
-Workshop actions save immediately. Continuous walking saves every half second and when you stop, leave the tab or lose focus. Use **New mission** to restart. **Export OI scene** downloads a portable observation of the current world for use in OI/FormaRust.
-
-## Editing the scenario
-
-Change [christmas.json](scenarios/christmas.json) and restart Vite or run `npm run build`. Keep the version for compatible edits. Change it when IDs or save semantics change. The workshop uses a new save key. Previous missions remain untouched.
-
-| Declaration | Effect |
-| --- | --- |
-| `mission`, `movement`, `schedule` | Time budget, objective stage, capacity, action costs, movement rates, interaction distances and automation delays |
-| `orders`, `products` | Orders specify a product and fictional recipient. Each order has a stable slot on the sleigh. |
-| `workers`, `steps` | Each worker references a process. The reserved process `receive` brings shipments into stock. Each subsequent step has an active stage, output, station and product recipes. The `*` recipe applies to any product without an override. |
-| `materials`, `shipments` | Finite quantities and arrival minutes. Rust checks total supply before play and reserves inputs at job start. |
-| `stations`, `slots`, `stages` | Footprints, work anchors, product and parcel placement grids, progress labels and colors |
-| [models.json](scenarios/models.json) | Named OI model templates assembled from metric primitives. `$tint` uses the instance color. Parametric benches, platforms and pallets use the generators in `src/models.ts`. |
-
-For example, moving the packing station changes the bench, worker poses, routing obstacle, parcel placement and carry pickup. Changing its worker duration changes throughput. Updating a recipe also requires enough supply in the shipment manifests. Test changes with `npm test` and `npm run build`. Scenario files are trusted build inputs.
-
-## Runtime boundaries
-
-- The browser loads [FormaRust](https://github.com/Mapped-Assembly/FormaRust/tree/0afaac9fdaeaa5d9506420458e1425f3cecbd756) through the compiled WASM module on every launch. Its `forma-core` importer validates the OI document and returns native placements. One active workshop is bound at startup. The OpenIndustries SDK loads geometry and displays projected poses. The [viewport](src/viewport.ts) uses the pinned OpenIndustries 0.2.0 source modules for world creation, pose updates and camera depth. Check those internal imports when upgrading the SDK.
-- [The production extension](runtime/src/production.rs) lives in this repository. It runs ordered transformations, selects feasible jobs using priorities, accounts for receipts and reservations, and applies loading, destination matching and time charges. This logistics API is specific to this consumer. The pinned upstream runtime supplies scene operations.
-- [The host](src/game.ts) validates player movement, distance and location and owns the save revision. It passes the production fields of the same snapshot through Rust for each operation. Rust retains only the plan. The local save contains no independent stock counters or animation state.
-- The idle and guided planners request actions. OI interpolates the resulting frames through the presentation layer. Walking and carrying share a display loop. Only player input changes Santa’s position. The renderer reuses the same geometry throughout the mission.
-
-[The furniture fixture](scenarios/furniture.json) is a second production plan with a different workforce, three steps, two products and a one-order truck. Native Rust and browser-module tests exercise it without any Christmas process IDs. It covers the logistics contract only. The playable UI, controls and animation rig remain Christmas-specific.
-
-### Rebuilding the Rust module
-
-The checked-in `src/workshop.wasm` lets Node and Vercel build the game without a Rust installation. To rebuild after a Rust change, use Bash with Rust stable and rustup.
+## Build and verify
 
 ```sh
-git clone https://github.com/Mapped-Assembly/FormaRust.git .contract/FormaRust
-git -C .contract/FormaRust checkout 0afaac9fdaeaa5d9506420458e1425f3cecbd756
-rustup target add wasm32-unknown-unknown
-cargo test --locked --manifest-path runtime/Cargo.toml
-npm run runtime:build
-npm test
-```
-
-Commit the rebuilt module with its sources. CI runs tests with the committed module and repeats them after rebuilding it from the pinned checkout.
-
-### Native layout verification
-
-After preparing the checkout above, run the upstream CLI checks.
-
-```sh
-(cd .contract/FormaRust && cargo build --locked -p forma-service)
-FORMA_SERVICE_BIN="$(realpath .contract/FormaRust/target/debug/forma-service)" npm run world:forma
-npm run dev
-```
-
-The optional local `?layout=forma` mode loads the generated `public/forma-world.json`. The WASM validator reads the current native transforms. The source archive pins the original geometry. This adapter accepts horizontal translations of axis-aligned stations and rejects unsupported edits, overlaps and blocked work positions. The CLI test moves a bench in a new native revision, validates a delivery observation and rejects a wrong-axis document.
-
-
-## Verify
-
-```sh
-npm test
 npm run build
-npx playwright install chromium
-npm run test:browser
-# after running world:forma and rebuilding:
-SANTA_FORMA_MODE=1 npm run test:browser
+npm run preview
 ```
 
-Linux CI uses the npm-pinned Chromium headless shell instead of a separate browser CDN/apt download. To use it locally on Linux, set `SANTA_BUNDLED_CHROMIUM=1` for the browser test.
+Serve the contents of `dist/` together over HTTP. The page loads local JavaScript, WASM and image assets.
 
-The browser smoke test covers idle, guided and detailed play, walking during dispatch and loading, speed and pause settings, fullscreen, camera controls, nearby interactions, local saves, scene export and mobile layout. Screenshots go to `test-results/`.
+Run `npx playwright install chromium` and then `npm test`. On Linux, `SANTA_BUNDLED_CHROMIUM=1 npm test` uses the bundled browser instead. Add `FULL_VOYAGE=1` for the full voyage.
 
-## Scope
-
-This is a deterministic logistics game. It uses scripted handoffs, discrete simulated minutes and obstacle-aware walking. The model does not simulate grasp forces, crowd collisions or MuJoCo dynamics. Production supports linear step sequences and parallel workers. One browser tab owns the current local save.
+See [Polar Freight internals](src/terminal/README.md) for the physics model, browser checks, asset credits and Rust adapter build instructions.

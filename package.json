@@ -1,30 +1,23 @@
 {
   "name": "santa-simulator",
   "version": "0.1.0",
-  "description": "A Christmas logistics simulator powered by OpenIndustries",
+  "description": "Polar Freight, a Santa logistics simulator powered by FormaRust and MuJoCo",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
-    "build": "tsc --noEmit && vite build --target esnext",
+    "build": "vite build --target esnext --base ./",
     "preview": "vite preview --host 127.0.0.1",
-    "test": "node --experimental-strip-types --test tests/*.test.ts",
-    "test:browser": "node --experimental-strip-types scripts/browser-smoke.ts",
-    "runtime:build": "bash scripts/build-runtime.sh",
-    "world:export": "node --experimental-strip-types scripts/export-world.ts",
-    "world:forma": "node --experimental-strip-types scripts/verify-forma.ts",
-    "predev": "npm run world:export",
-    "prebuild": "npm run world:export"
+    "test": "npm run test:terminal",
+    "test:browser": "npm run test:terminal",
+    "test:terminal": "node scripts/terminal-smoke.mjs"
   },
   "type": "module",
   "dependencies": {
-    "open-industries": "0.2.0",
+    "@mujoco/mujoco": "4.2.0",
     "three": "0.180.0"
   },
   "devDependencies": {
     "@sparticuz/chromium": "141.0.0",
-    "@types/node": "22.20.8",
-    "@types/three": "0.180.0",
     "playwright": "1.56.1",
-    "typescript": "5.9.3",
     "vite": "7.2.2"
   },
   "private": true,

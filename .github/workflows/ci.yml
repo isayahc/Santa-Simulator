@@ -5,7 +5,7 @@ on:
 permissions:
   contents: read
 jobs:
-  browser-and-contract:
+  polar-freight:
     runs-on: ubuntu-latest
     env:
       SANTA_BUNDLED_CHROMIUM: '1'
@@ -16,35 +16,8 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci
-      - run: npm test
-      - name: Fetch pinned FormaRust contract validator
-        uses: actions/checkout@v4
-        with:
-          repository: Mapped-Assembly/FormaRust
-          ref: 0afaac9fdaeaa5d9506420458e1425f3cecbd756
-          path: .contract/FormaRust
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: wasm32-unknown-unknown
-      - name: Test the native production extension
-        run: cargo test --locked --manifest-path runtime/Cargo.toml
-      - name: Rebuild the browser module and exercise the same scenarios
-        run: |
-          npm run runtime:build
-          npm test
-      - name: Build real upstream validator
-        working-directory: .contract/FormaRust
-        run: cargo build --locked -p forma-service
-      - name: Validate Santa scenes with FormaRust
-        run: npm run world:forma
-        env:
-          FORMA_SERVICE_BIN: ${{ github.workspace }}/.contract/FormaRust/target/debug/forma-service
       - run: npm run build
-      - run: npm run test:browser
-      - name: Play from the validated FormaRust layout
-        run: npm run test:browser
-        env:
-          SANTA_FORMA_MODE: '1'
+      - run: npm test
       - uses: actions/upload-artifact@v4
         if: always()
         with:
