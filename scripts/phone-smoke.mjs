@@ -7,8 +7,12 @@ import assert from 'node:assert/strict';
 
 process.env.LINQ_WEBHOOK_SECRET = 'whsec_' + randomBytes(32).toString('base64');
 process.env.LINQ_PHONE_NUMBER = '+12025550123';
+delete process.env.MS_INGEST_KEY;
+delete process.env.MS_PROJECT_ID;
 delete process.env.LINQ_AUTO_REPLY;
 delete process.env.LINQ_API_KEY;
+const { GET: turns } = await import('../api/turns.js');
+const { POST: brain } = await import('../api/brain.js');
 const { GET, POST } = await import('../api/linq.js');
 // Read the actual rig immediately after a frame, before WebGL discards the buffer.
 const server = await createServer({
@@ -37,6 +41,7 @@ const server = await createServer({
           ) +
           `
         // Exercise real receipt, MuJoCo and wrapping checks without waiting on wall time.
+        import { classify } from '../../lib/wishes.js';
         window.verifyWishes = () => {
           paused = true;
           function until(done) {
@@ -86,7 +91,18 @@ try {
     const response = await GET();
     await route.fulfill({ json: await response.json() });
   });
+  const trials = [];
+  await page.route('**/api/turns', async (route) => {
+    await route.fulfill({ json: await (await turns()).json() });
+  });
+  await page.route('**/api/brain', async (route) => {
+    const body = route.request().postData();
+    trials.push(JSON.parse(body).message);
+    const response = await brain(new Request(home + 'api/brain', { method: 'POST', body }));
+    await route.fulfill({ json: await response.json() });
+  });
   await page.goto(home);
+  assert.equal(await page.locator('#textStart').getAttribute('href'), 'sms:+12025550123?&body=START');
   await page.locator('#loading').waitFor({ state: 'detached' });
   const event = randomUUID();
   const body = JSON.stringify({
@@ -140,6 +156,15 @@ try {
   await page.locator('#wishTickets').selectOption('1');
   await page.locator('#wishWatch').click();
   assert.match(await page.locator('#giftRows').innerText(), /iPine Pro Max/);
+  await page.locator('#wishButton').click();
+  await page.locator('#tryStart').click();
+  await page.locator('#wishAnswer').filter({ hasText: 'What do you want' }).waitFor();
+  await page.locator('#wishText').fill('PS5');
+  await page.locator('#wishText').press('Enter');
+  await page.locator('#wishAnswer').filter({ hasText: 'PlayStationary 5' }).waitFor();
+  assert.deepEqual(trials, ['START', 'PS5']);
+  await page.locator('#turns li').filter({ hasText: 'smartphone' }).waitFor();
+  assert.equal(await page.locator('#turns li').count(), 1);
   assert.deepEqual(errors, []);
   console.log('Signed wish reached the manifest. All 11 recipes weighed and loaded.');
 } finally {

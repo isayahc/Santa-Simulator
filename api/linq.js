@@ -1,16 +1,11 @@
 import { classify, reply } from '../lib/wishes.js';
-import { getCache } from '@vercel/functions';
-import { createHash } from 'node:crypto';
-import { Webhook } from 'standardwebhooks';
+import { getCache, waitUntil } from '@vercel/functions';
+import { createHash, createHmac } from 'node:crypto';
+import { projectId } from '../lib/shipmas.js';
+import { recordTurn } from '../lib/turns.js';
+import { number, verifier, getReplyKey } from '../lib/linq-config.js';
 
-// Keep the webhook and the public, anonymous signal in the same regional function.
-const number = process.env.LINQ_PHONE_NUMBER?.trim() || '';
-const secret = process.env.LINQ_WEBHOOK_SECRET?.trim() || '';
-const configured =
-  /^\+[1-9]\d{6,14}$/.test(number) &&
-  Buffer.from(secret.replace(/^whsec_/, ''), 'base64').length >= 16;
-const verifier = configured ? new Webhook(secret) : null;
-const replyKey = process.env.LINQ_AUTO_REPLY === 'true' && process.env.LINQ_API_KEY?.trim();
+const replyKey = getReplyKey();
 const signal = 'polar-wishes-v2';
 const status = (code) => new Response(null, { status: code });
 
@@ -23,6 +18,32 @@ export async function GET() {
       headers: { 'Cache-Control': 'no-store', 'Vercel-CDN-Cache-Control': 'max-age=1' },
     },
   );
+}
+
+async function countSender(handle) {
+  const project = projectId();
+  const key = process.env.MS_INGEST_KEY?.trim();
+  if (!project || !key || typeof handle !== 'string' || !handle.trim()) return;
+  const digest = createHmac('sha256', key)
+    .update(project + ':linq:' + handle.trim().toLowerCase())
+    .digest('hex')
+    .slice(0, 24);
+  try {
+    const result = await fetch('https://app.merryshipmas.com/api/v1/public/users', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-MS-Ingest-Key': key },
+      body: JSON.stringify({
+        project_id: project,
+        hashed_person_id: 'u_' + digest,
+        channel: 'linq',
+      }),
+      signal: AbortSignal.timeout(3000),
+      redirect: 'error',
+    });
+    if (!result.ok) console.warn('Shipmas sender counter HTTP', result.status);
+  } catch {
+    console.warn('Shipmas sender counter unavailable');
+  }
 }
 
 async function acknowledge(chat, id, kind) {
@@ -73,18 +94,19 @@ export async function POST(request) {
     ? data.parts.filter((p) => p?.type === 'text' && typeof p.value === 'string')
     : [];
   if (
+    !parts.length ||
+    !parts.some((p) => p.value.trim()) ||
     data.chat.is_group ||
     parts.some((p) =>
-      /^\s*(stop|stopall|unsubscribe|cancel|end|quit|revoke|opt out|help|start)\b/i.test(p.value),
+      /^\s*(stop|stopall|unsubscribe|cancel|end|quit|revoke|opt out|help)\b/i.test(p.value),
     )
   )
     return status(204);
-  const kind = classify(
-    parts
-      .map((p) => p.value)
-      .join(' ')
-      .slice(0, 512),
-  );
+  const text = parts
+    .map((p) => p.value)
+    .join(' ')
+    .slice(0, 512);
+  const kind = classify(text);
   const eventId = event.event_id || request.headers.get('webhook-id');
   if (typeof eventId !== 'string') return status(400);
   const id = createHash('sha256').update(eventId).digest('hex');
@@ -101,19 +123,21 @@ export async function POST(request) {
     );
     await cache.set(signal, [...recent.slice(-31), { id, at, kind }], { ttl: 60 });
     await cache.set(seenKey, { at, done: false }, { ttl: 3900 });
+    if (data.chat.is_group === false) waitUntil(countSender(data.sender_handle?.handle));
   }
-  if (
-    replyKey &&
-    data.chat.is_group === false &&
-    /^[0-9a-f-]{36}$/i.test(data.chat.id) &&
-    parts.length > 0
-  ) {
+  const turn = { id, at, kind, start: /^\s*start\s*$/i.test(text), sent: false };
+  if (replyKey && data.chat.is_group === false && /^[0-9a-f-]{36}$/i.test(data.chat.id)) {
     try {
-      if (!(await acknowledge(data.chat.id, id, kind))) return status(502);
+      turn.sent = await acknowledge(data.chat.id, id, kind);
     } catch {
+      turn.sent = false;
+    }
+    if (!turn.sent) {
+      await recordTurn(turn);
       return status(502);
     }
   }
+  await recordTurn(turn);
   await cache.set(seenKey, { at, done: true }, { ttl: 3900 });
   return status(200);
 }

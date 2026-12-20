@@ -67,7 +67,8 @@
     <nav>
       <button class="on" id="yard">Terminal</button><button id="shop">Workshop</button
       ><button id="world">Globe</button>
-      <button id="wishButton" aria-expanded="false" aria-controls="wishCard">✦ Wish</button>
+      <button id="wishButton" aria-expanded="false" aria-controls="wishCard">Try online</button>
+      <a id="textStart" hidden>Text START</a>
     </nav>
     <div id="wishCard" role="region" aria-label="Santa’s wish desk" hidden>
       <div class="wishHeading"><small>✦  SANTA’S WISH DESK</small><button id="wishSanta" hidden>See Santa</button><button id="wishClose" aria-label="Close wishes">✕</button></div>
@@ -81,9 +82,15 @@
       </div>
       <select id="wishTickets" aria-label="Previous wishes" hidden><option value="" disabled>Previous wishes</option></select>
       <form id="wishForm">
-        <input id="wishText" aria-label="Christmas wish" placeholder="I want a…" maxlength="160" required autocomplete="off" />
+        <input id="wishText" aria-label="Christmas wish" placeholder="START or a wish…" maxlength="160" required autocomplete="off" />
         <button type="submit">Ask Santa</button>
       </form>
+      <div id="tryLine"><button type="button" id="tryStart">Try START</button> · Browser only</div>
+      <div id="liveTexts">
+        <small>LIVE TEXTS · LAST FIVE</small>
+        <p id="feedStatus">Waiting for Santa’s inbox…</p>
+        <ol id="turns" aria-label="Recent anonymous Linq conversations"></ol>
+      </div>
     </div>
     <div hidden id="keySea">
       <span style="color: #ffbd57">┄ Inland</span>　<span style="color: #91f4ff">━ Sea</span>　━ Ice
@@ -98,6 +105,6 @@
       ><button id="minus">−</button><button id="home">⌂</button><button id="plus">+</button>
     </section>
     <footer id="stats"></footer>
-    <script type="module" src="./src/terminal/main.js"></script>
+    <script type="module" src="./src/terminal/desk.js"></script>
   </body>
 </html>

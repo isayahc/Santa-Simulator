@@ -6,6 +6,8 @@ const number = '+12025550123';
 const key = randomBytes(32);
 process.env.LINQ_PHONE_NUMBER = number;
 process.env.LINQ_WEBHOOK_SECRET = 'whsec_' + key.toString('base64');
+delete process.env.MS_INGEST_KEY;
+delete process.env.MS_PROJECT_ID;
 delete process.env.LINQ_AUTO_REPLY;
 delete process.env.LINQ_API_KEY;
 const { GET, POST } = await import('../api/linq.js');
@@ -19,6 +21,7 @@ function deliver({
   type = 'message.received',
   group = false,
   text = 'private text',
+  sender = '+12025550190',
 } = {}) {
   const stamp = Math.floor(Date.now() / 1000) - age;
   const body = JSON.stringify({
@@ -26,6 +29,7 @@ function deliver({
     event_id: id,
     data: {
       direction,
+      sender_handle: { handle: sender },
       chat: { id: randomUUID(), is_group: group, owner_handle: { handle } },
       parts: [{ type: 'text', value: text }],
     },
@@ -94,4 +98,81 @@ test('retain distinct requests without exposing wish text or sender information'
     [-1, 4, -2],
   );
   assert.ok(!JSON.stringify(data).includes('iPhone'));
+});
+
+test('signed START and a follow-up use the same replies as browser trials, with private telemetry', async (t) => {
+  const { POST: brain } = await import('../api/brain.js');
+  const { GET: feed } = await import('../api/turns.js');
+  const { GET: health } = await import('../api/health.js');
+  const sender = '+12025550190';
+  const project = 'demo-project';
+  const secret = 'test-only-ingest';
+  process.env.VERCEL_ENV = 'production';
+  process.env.MS_PROJECT_ID = project;
+  process.env.MS_INGEST_KEY = secret;
+  process.env.LINQ_AUTO_REPLY = 'true';
+  process.env.LINQ_API_KEY = 'test-only';
+  const api = await import('../api/linq.js?trial');
+  const counters = [];
+  const answers = [];
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url === 'https://app.merryshipmas.com/api/v1/public/users') {
+      counters.push([options.headers['X-MS-Ingest-Key'], JSON.parse(options.body)]);
+      return new Response(null, { status: 200 });
+    }
+    assert.match(url, /^https:\/\/api\.linqapp\.com\//);
+    answers.push(JSON.parse(options.body).message.parts[0].value);
+    return new Response(null, { status: 200 });
+  });
+  const ask = (message) =>
+    brain(
+      new Request('http://localhost/api/brain', {
+        method: 'POST',
+        body: JSON.stringify({ message }),
+      }),
+    );
+  const initial = await (await feed()).json();
+  for (const invalid of [null, '', ' ', {}, 'a'.repeat(513)])
+    assert.equal((await ask(invalid)).status, 400);
+  const start = await (await ask('START')).json();
+  const wish = await (await ask('PS5')).json();
+  assert.match(start.reply, /What do you want/);
+  assert.match(wish.reply, /PlayStationary/);
+  assert.deepEqual(await (await feed()).json(), initial);
+  for (const args of [
+    { text: 'STOP' },
+    { text: '' },
+    { group: true },
+    { corrupt: true },
+    { direction: 'outbound' },
+  ]) {
+    await api.POST(deliver(args));
+  }
+  assert.equal(answers.length + counters.length, 0);
+  const event = deliver({ text: ' START  ' });
+  assert.equal((await api.POST(event.clone())).status, 200);
+  assert.equal((await api.POST(event)).status, 204);
+  const follow = 'Ada, user@example.org ' + sender + ' asks for a PS5';
+  assert.equal((await api.POST(deliver({ text: follow }))).status, 200);
+  assert.equal(answers[0], start.reply);
+  assert.ok(answers[1].startsWith(wish.reply + ' Wish '));
+  const digest = createHmac('sha256', secret)
+    .update(project + ':linq:' + sender)
+    .digest('hex')
+    .slice(0, 24);
+  const ping = [secret, { project_id: project, hashed_person_id: 'u_' + digest, channel: 'linq' }];
+  assert.deepEqual(counters, [ping, ping]);
+  const { turns } = await (await feed()).json();
+  assert.equal(turns.length, 5);
+  assert.deepEqual(turns.slice(-2), [
+    { user: 'START', reply: start.reply },
+    { user: 'Wish for a game console', reply: wish.reply },
+  ]);
+  const healthInfo = await health().json();
+  assert.ok(healthInfo.senderCounterConfigured && healthInfo.repliesConfigured);
+  for (const item of ['Ada', 'example.org', sender, secret, number, digest]) {
+    assert.ok(!JSON.stringify({ turns, healthInfo, wish }).includes(item));
+  }
+  await api.POST(deliver({ sender: '+12025550191' }));
+  assert.notEqual(counters[2][1].hashed_person_id, ping[1].hashed_person_id);
 });
