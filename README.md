@@ -1,8 +1,83 @@
 # Santa Simulator · Polar Freight
 
-Follow a shipment from the docks to Santa’s sleigh. Select **Jun · Lift 2** to follow a wool pallet into the textile shop, open **Workshop** to inspect a toy order, or use **Globe** to trace supply routes.
+**[Open the live workshop](https://santa-simulator.vercel.app/) · Text `START` to +1 (629) 316-4038 · [View the test run](https://github.com/isayahc/Santa-Simulator/actions/runs/50695888708)**
 
-## Run locally
+Ask Santa for a PS5 and the elves build a **PlayStationary 5**. The pause screen is permanent. Every accepted wish reserves a real spot on the simulated production line. Follow your toy from raw materials to the workbench, then find it on Santa’s sleigh.
+
+## Try it in a minute
+
+| | What to do | What to look for |
+| --- | --- | --- |
+| 1 | Open the [demo](https://santa-simulator.vercel.app/) and select **Try online**. No login or phone required. | Santa’s wish desk opens over the 3D workshop. |
+| 2 | Enter `Maya` as the nickname and `Wireless music for my ears` as the wish. Select **Ask Santa**. | Santa checks his phone. Luxor-hosted Qwen infers headphones and the elves queue **AirPlanks Max**. The desk shows model latency and your order ID. |
+| 3 | Select **Run to my build**. At the bench, open **Order screen**. | Watch parts get weighed and assembled. Reopen your wish to follow the gift through wrapping and loading. |
+
+**If the model is offline**, try `PS5` or `headphones`. All eleven recipes work with the built-in catalog. The browser demo sends no texts and awards no referral credit.
+
+![Santa checks his phone as Maya’s wish becomes an AirPlanks Max work order. The live desk shows Luxor, Qwen2.5 1.5B and a 730 ms response.](docs/wish-to-workshop.png)
+
+## Play by iMessage
+
+Keep the workshop open and select **Text START**, or send `START` to **+16293164038**. Then text `Maya: PS5`. Look for the **six-character wish receipt** in Santa’s reply and match it to the gift in the workshop. Use a nickname and leave out personal details.
+
+The **invite code** is separate from the wish receipt. It gives players a reason to bring a friend into the workshop.
+
+| Text Santa | What happens |
+| --- | --- |
+| `SHARE` | Get a forwardable invitation containing Santa’s number and your code, without your nickname or wish. |
+| `REWARDS` | Check unopened gifts and get a link to your latest elf badge collection. |
+| `UNWRAP` | Queue a bonus mystery toy and unlock the next of 11 collectible elf badges. |
+
+To test with two phones, forward the invitation to someone who hasn’t made a wish yet. They open the link, fill in their nickname and wish, and **send the prefilled text**. Their first accepted wish with your code earns you one surprise. Text `UNWRAP` from the original phone. The first badge is **Peppermint Scout**. Self-invites, repeat wishes and duplicate webhook deliveries earn no extra prizes. All prizes are virtual.
+
+## What runs behind a wish
+
+### Linq · One Text Away
+
+The [Linq webhook](api/linq.js) verifies the signature, destination and message direction before processing a wish. It skips group messages and opt-outs. A retry uses the same outbound message key and the same toy selection. The [reward ledger](lib/rewards.js) uses private Vercel Blob records to track first wishes and claims across deployments.
+
+- The [five-turn feed](https://santa-simulator.vercel.app/api/turns) shows catalog summaries and confirmed standard replies. It omits nicknames, phone numbers, original messages, invite codes and generated prose. An empty list means there are no recent cached turns.
+- [Live workshop signals](https://santa-simulator.vercel.app/api/linq) let each open browser play incoming orders. Each browser simulates its own voyage. Reloading starts a new one.
+- [Service health](https://santa-simulator.vercel.app/api/health) reports configuration flags. For an actual delivery check, match an iMessage receipt to a gift in the workshop.
+
+### Luxor · Give your agent a computer
+
+**[Sandbox launcher](scripts/luxor.mjs) · [Inference and fallback](lib/santa.js) · [Browser endpoint](api/brain.js)**
+
+The Luxor Sandbox SDK starts an isolated Linux VM with 4 vCPUs and 8 GiB of memory. The launcher downloads Qwen2.5 1.5B Instruct weights and runs an authenticated llama.cpp server. Both the web and iMessage handlers call that same server. Keeping the weights in memory lets Santa answer successive wishes without loading the model for every request.
+
+Try `Wireless music for my ears` to see why the model matters. The phrase contains none of the [headphone keywords](lib/wishes.js). Qwen picks a catalog label, the server validates it, and Rust reserves the recipe. For an exact match like `PS5`, the recipe is already known and Qwen writes the elf update using just the product label.
+
+Run this from a terminal to check inference independently of the 3D scene.
+
+```sh
+curl -sS https://santa-simulator.vercel.app/api/brain \
+  -H 'Content-Type: application/json' \
+  -d '{"message":"Wireless music for my ears"}'
+```
+
+Look for `kind: 7`, **AirPlanks Max**, and an `inference` object with the provider, model and elapsed milliseconds. The screenshot shows a single live request. Timing varies. The inference deadline is 2.8 seconds. The judging sandbox is scheduled to stop on **December 23, 2026 at 23:23 UTC**. After that, catalog matching and clarification remain available.
+
+### Inside the workshop
+
+Switch to **Terminal** and follow **Jun · Lift 2** to see a wool pallet change hands. MuJoCo measures the force on the stand and forks. The Rust controller checks the load 200 times a second and accepts the handoff only when the pallet is centered and settled, the stand carries its expected weight within 4%, and less than 3 N remains on the forks. [Physics model, limitations and credits](src/terminal/README.md)
+
+Two builder reviews shaped the game. One reviewer found the event log hard to follow at high speed, so the **Log** now filters by route elf and event type and tracks a **2,025-toy goal**. Another wanted to understand delays. The same panel identifies missing materials, inspection holds and paused routes.
+
+## Verification
+
+The [Version 6 CI run](https://github.com/isayahc/Santa-Simulator/actions/runs/50695888708) passed the production build and the following checks.
+
+| Evidence | What it verifies |
+| --- | --- |
+| [Signed webhook tests](tests/linq.test.js) | Signature rejection, retries, privacy, model fallback, referral eligibility and concurrent claims |
+| [Phone and workshop test](scripts/phone-smoke.mjs) | Santa’s phone gesture, all eleven recipes weighed and loaded, the prefilled invite and badge collection |
+| [Terminal test](scripts/terminal-smoke.mjs) | Pallet forces, inspection holds, log filters, mobile layout and the goal celebration |
+
+The automated tests use synthetic messages and simulated outbound delivery. The live iMessage flow above is the carrier test. CI also uploads browser screenshots as `santa-browser-evidence`.
+
+<details>
+<summary><strong>Run locally and reproduce the checks</strong></summary>
 
 Use Node.js 22.16 or later and a WebGL-capable browser.
 
@@ -11,54 +86,27 @@ npm ci
 npm run dev
 ```
 
-Open the root URL printed by Vite. [index.html](index.html) loads the [wish desk](src/terminal/desk.js) and [workshop](src/terminal/main.js). This is the only simulator. Existing links to `terminal.html` redirect here. Reloading starts a fresh voyage.
-
-## Build and verify
+Open the root URL printed by Vite. For a production preview, run `npm run build` and `npm run preview`. Serve all of `dist/` together over HTTP so the WASM and image assets load. The static build uses local catalog matching.
 
 ```sh
-npm run build
-npm run preview
+npx playwright install chromium
+npm test
+npm run test:phone
 ```
 
-Serve the contents of `dist/` together over HTTP. The page loads local JavaScript, WASM and image assets.
+On Linux, set `SANTA_BUNDLED_CHROMIUM=1` to use bundled Chromium. Set `FULL_VOYAGE=1` for all 72 pallet receipts. See the [Rust adapter build instructions](src/terminal/README.md) to rebuild the simulator.
 
-Run `npx playwright install chromium` and then `npm test`. On Linux, `SANTA_BUNDLED_CHROMIUM=1 npm test` uses the bundled browser instead. Add `FULL_VOYAGE=1` for the full voyage.
+</details>
 
-See [Polar Freight internals](src/terminal/README.md) for the physics model, browser checks, asset credits and Rust adapter build instructions.
+<details>
+<summary><strong>Deployment, privacy and operating limits</strong></summary>
 
-## Santa’s phone
+Keep credentials server-side. Redeploy after changing Vercel environment variables.
 
-On Vercel, configure `LINQ_PHONE_NUMBER` in E.164 format and `LINQ_WEBHOOK_SECRET` with the signing secret from the Linq subscription. Subscribe the same line to `message.received` with webhook version `2026-02-03` at `https://santa-simulator.vercel.app/api/linq`. Redeploy after changing environment variables. A GET there reports whether the configuration is present. It cannot confirm delivery from Linq.
+- **Linq** — Set `LINQ_PHONE_NUMBER` in E.164 format and `LINQ_WEBHOOK_SECRET` from the Linq subscription. Subscribe that line to `message.received` using webhook version `2026-02-03` at `https://santa-simulator.vercel.app/api/linq`. Set `LINQ_API_KEY` and `LINQ_AUTO_REPLY=true` for direct replies. Only the service number belongs in the public text button.
+- **Signals** — Browsers poll every two seconds for up to 32 anonymous signals from the last minute. The desk refreshes the five-turn mirror every four seconds. Both use regional cache and can miss concurrent or expired events.
+- **Rewards** — Connect a private Blob store via `BLOB_READ_WRITE_TOKEN` or `BLOB_STORE_ID` and set a stable random `SANTA_REFERRAL_KEY`. Rotation changes player codes and invalidates old collection links. The store holds pseudonymous codes, hashed event identifiers, referral associations and claims. A code sent with START is cached for up to 30 minutes. Include it in the first wish for reliable attribution.
+- **Luxor** — Use a workspace key with the operator launcher. Calling `launch()` starts a billed 20-minute trial. After verification, `activate(lease)` extends that same session to 72 hours total. Save `JSON.stringify(lease.config)` directly as the sensitive `SANTA_LUXOR` variable. Never log it. Call `lease.session.release()` to detach or `await lease.session.close()` to stop compute. No browser request, webhook or build renews the VM. For unmatched wishes, the server removes common contact patterns and sends up to 220 characters to the model.
+- **Merry Shipmas** — `MS_PROJECT_ID` enables the web counter. `MS_INGEST_KEY` signs sender identifiers for Linq counting. Only the project, channel and a truncated HMAC identifier go to the counter. Check the live health flags before relying on counts.
 
-Open the deployed simulator and choose **Text START**, then send a gift request. Alternatively, select **Try online**, **Try START**, then enter a wish. A greeting prompts Santa to ask what you want. For example, a PS5 request queues the PlayStationary 5. Choose **Run to my build** to advance the simulation until your order reaches the bench. Reopen the wish to follow the parcel and find it on the sleigh manifest.
-
-Santa uses [eleven catalog categories](lib/wishes.js) and asks for clarification on unknown items. Rust reserves the next unstarted kit and keeps its recipe through loading. Each browser runs its own workshop. Reloading starts a fresh voyage. The active page polls every two seconds for up to 32 recent signals from the last minute. This regional cache is best effort. Concurrent events can overlap. Anyone watching can see the catalog item and an anonymous wish code. The browser never receives a sender or the original text from Linq. On Vercel the browser sends trial messages to `POST /api/brain` as JSON with a `message` field. It returns the catalog kind and reply, plus model and latency information when inference contributes. Static builds fall back to local classification. Neither path sends texts or adds trial messages to the public feed.
-
-### Version 6 · Mystery toys and elf badges
-
-Text Santa a nickname and wish together, for example `Maya: PS5`. A plain wish still works. The reply includes a personal share link and the workshop number. Forward the link to a friend, who can compose a message on the site and tap the text button. A friend can also text `Ren: a train #0123456789` with the actual code in place of the example. A code sent with START is remembered for up to 30 minutes in the regional cache. Including it directly in the wish is the most reliable way to get credit.
-
-Each distinct sender’s first successful catalog wish can reward one other player. Text `SHARE` for an invitation without your nickname or wish, `REWARDS` to see progress and `UNWRAP` to claim one surprise at a time. Each of the eleven prizes queues a different simulator toy and unlocks an elf badge. The collection link is a shareable snapshot. Text REWARDS for the latest one. These are virtual prizes. Santa never contacts friends on a player’s behalf. Browser demos do not grant credit.
-
-Production needs a private Vercel Blob store connected via `BLOB_READ_WRITE_TOKEN` or `BLOB_STORE_ID`, and a stable random `SANTA_REFERRAL_KEY` stored as a server secret. Changing that secret changes player codes and invalidates earlier collection links. The store holds pseudonymous player codes, hashed event identifiers, referral associations and reward claims. It never needs a raw phone number, nickname or wish. The nickname is used for the current greeting only. Referral commands stay out of the public feed except for the anonymous toy produced by a successful claim.
-
-### Version 5 · Luxor inference
-
-Try “Wireless music for my ears” in the browser or by iMessage. Both handlers use [the same server-side logic](lib/santa.js). Exact matches keep their existing recipe. For unmatched wishes, the server strips common contact details and sends up to 220 characters to Qwen2.5 1.5B Instruct on a Luxor VM. Leave personal details out of wishes. Only one of the eleven labels can start a build. A second prompt uses just the catalog label to generate a short elf update. The public feed shows only the standard catalog response. Greetings and opt-outs bypass the model. If the model is unavailable, the shared 2.8-second deadline leaves the ordinary catalog and clarification flow available.
-
-The [operator launcher](scripts/luxor.mjs) uses the Luxor Sandbox SDK with a workspace key, downloads Q4_K_M weights and starts an authenticated llama.cpp server. Calling `launch()` starts a billed 20-minute trial. After testing, `activate(lease)` extends that same lease to 72 hours total. Save `JSON.stringify(lease.config)` directly as the sensitive server-only Vercel variable `SANTA_LUXOR` and redeploy. Never log this value. Use `lease.session.release()` to detach or `await lease.session.close()` to end compute immediately. No build, webhook or browser request provisions or renews a VM. After expiry the app serves catalog replies until an operator supplies a new lease.
-
-Santa answers on screen. To enable an automatic text reply for direct messages, configure the server-only variables `LINQ_API_KEY` and `LINQ_AUTO_REPLY=true` and redeploy. The reply uses the inbound chat and an idempotency key. A six-character wish code links it to the local gift record. Keep credentials out of the client and repository.
-
-Run `npm run test:phone` with the same browser setup as `npm test`. The test submits a synthetic signed wish, checks the phone gesture and verifies that all eleven recipes are weighed and loaded in order. These tests do not contact Linq.
-
-## Merry Shipmas
-
-Use the public Vercel URL and the same Linq service number in the event dashboard. The production build includes that public destination in an SMS link. Never use a sender number here. Set these production variables in Vercel and redeploy after changes.
-
-- `MS_PROJECT_ID` is the public project ID from the Shipmas counter snippet. It enables the official web counter on production builds.
-- `MS_INGEST_KEY` is the private Shipmas ingest key. The webhook uses it to authenticate sender pings and to HMAC the project, channel and verified inbound sender. Only a truncated digest and the public project and channel identifiers go in the payload. Keep the key server-side.
-
-`GET /api/health` reports configuration flags. It does not confirm delivery or counter acceptance. `GET /api/turns` returns the five latest anonymous Linq exchanges in the regional cache, oldest first. The desk refreshes every four seconds while open. Requests are represented by fixed labels. Only replies accepted by Linq appear as replies, without wish codes. Cache entries can expire or be evicted.
-
-Test by texting START, then “I want a PS5”. Look for Santa’s reply and a wish code in the thread. Open the desk to check the redacted feed. Repeat the conversation in the browser and confirm that the feed and Linq sender count do not change.
+</details>
