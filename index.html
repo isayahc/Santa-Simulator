@@ -72,6 +72,8 @@
     </nav>
     <div id="wishCard" role="region" aria-label="Santa’s wish desk" hidden>
       <div class="wishHeading"><small>✦  SANTA’S WISH DESK</small><button id="wishSanta" hidden>See Santa</button><button id="wishClose" aria-label="Close wishes">✕</button></div>
+      <div id="elfAlbum" hidden></div>
+      <div id="invitation" hidden></div>
       <p id="wishAnswer" aria-live="polite">What do you want for Christmas? Try an iPhone, a PS5 or a Lamborghini.</p>
       <small id="inference" hidden></small>
       <div id="wishResult" hidden>
@@ -83,10 +85,19 @@
       </div>
       <select id="wishTickets" aria-label="Previous wishes" hidden><option value="" disabled>Previous wishes</option></select>
       <form id="wishForm">
-        <input id="wishText" aria-label="Christmas wish" placeholder="START or a wish…" maxlength="160" required autocomplete="off" />
-        <button type="submit">Ask Santa</button>
+        <input id="nickname" aria-label="Nickname (optional)" placeholder="Nickname (optional)" maxlength="24" autocomplete="off" />
+        <div class="wishRow">
+          <input id="wishText" aria-label="Christmas wish" placeholder="My Christmas wish…" maxlength="160" required autocomplete="off" />
+          <button type="submit">Ask Santa</button>
+        </div>
       </form>
-      <div id="tryLine"><button type="button" id="tryStart">Try START</button> · Browser only · Leave out personal details</div>
+      <div id="tryLine"><button type="button" id="tryStart">Try START</button> · Browser demo · Use a nickname only</div>
+      <div id="elfGame" hidden>
+        <small>✦  ELF BADGES · 11 TO COLLECT</small>
+        <p>Text your wish, then SHARE for an invite. Each new friend’s first wish with your code earns a mystery toy and badge. Text UNWRAP to claim.</p>
+        <a id="textWish">Text my wish</a><button id="copyWish">Copy text</button>
+        <div id="manualWish"></div>
+      </div>
       <div id="liveTexts">
         <small>LIVE TEXTS · LAST FIVE</small>
         <p id="feedStatus">Waiting for Santa’s inbox…</p>
@@ -114,7 +125,7 @@
     </footer>
     <dialog id="shift" aria-labelledby="shiftTitle">
       <form method="dialog"><button aria-label="Close dispatch log" autofocus>✕</button></form>
-      <small>POLAR FREIGHT / V5</small>
+      <small>POLAR FREIGHT / V6</small>
       <h2 id="shiftTitle">Dispatch log</h2>
       <div id="goalSummary"></div>
       <p id="delivery"></p>

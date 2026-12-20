@@ -164,6 +164,25 @@ try {
   await page.locator('#wishText').press('Enter');
   await page.locator('#wishAnswer').filter({ hasText: 'PlayStationary 5' }).waitFor();
   assert.deepEqual(trials, ['START', 'PS5']);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(home + '#invite=AB1234CD56');
+  await page.locator('#invitation').waitFor();
+  await page.locator('#nickname').fill('Maya');
+  await page.locator('#wishText').fill('a train');
+  assert.equal(decodeURIComponent(await page.locator('#textWish').getAttribute('href')),
+    'sms:+12025550123?&body=Maya: a train #AB1234CD56');
+  await page.screenshot({ path: 'test-results/invitation.png' });
+  await page.locator('#wishText').press('Enter');
+  await page.locator('#wishAnswer').filter({ hasText: 'Maya!' }).waitFor();
+  assert.equal(trials.at(-1), 'a train');
+  assert.equal(await page.locator('#manualWish').innerText(), 'Maya: a train #AB1234CD56');
+  await page.route('**/api/badges?*', route => route.fulfill({ json: { count: 3 } }));
+  await page.goto(home + '#elves=' + 'a'.repeat(24));
+  await page.locator('.elfGrid').waitFor();
+  assert.equal(await page.locator('.elfGrid button:enabled').count(), 3);
+  await page.getByRole('button', { name: 'Peppermint Scout' }).click();
+  assert.equal(await page.locator('#elfAlbum strong').innerText(), 'Peppermint Scout');
+  await page.screenshot({ path: 'test-results/album.png' });
   await page.locator('#turns li').filter({ hasText: 'smartphone' }).waitFor();
   assert.equal(await page.locator('#turns li').count(), 1);
   assert.deepEqual(errors, []);

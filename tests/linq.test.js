@@ -11,6 +11,7 @@ delete process.env.MS_PROJECT_ID;
 delete process.env.LINQ_AUTO_REPLY;
 delete process.env.LINQ_API_KEY;
 delete process.env.SANTA_LUXOR;
+delete process.env.SANTA_REFERRAL_KEY;
 const { GET, POST } = await import('../api/linq.js');
 
 function deliver({
@@ -156,7 +157,7 @@ test('signed START and a follow-up use the same replies as browser trials, with 
   const follow = 'Ada, user@example.org ' + sender + ' asks for a PS5';
   assert.equal((await api.POST(deliver({ text: follow }))).status, 200);
   assert.equal(answers[0], start.reply);
-  assert.ok(answers[1].startsWith(wish.reply + ' Wish '));
+  assert.ok(answers[1].startsWith('Ho ho ho, Ada! ' + wish.reply + ' Wish '));
   const digest = createHmac('sha256', secret)
     .update(project + ':linq:' + sender)
     .digest('hex')
@@ -228,4 +229,65 @@ test('Luxor routes indirect wishes on both channels and survives retries and dow
   process.env.SANTA_LUXOR = JSON.stringify({ ...config, until: 1 });
   assert.equal((await ask('PS5')).inference, undefined);
   assert.equal(asks.length, 6);
+});
+
+test('private nicknames, one first-wish referral and one mystery build per friend', async t => {
+  const { playerCode } = await import('../lib/rewards.js');
+  const { GET: card } = await import('../api/badges.js');
+  const { GET: feed } = await import('../api/turns.js');
+  process.env.SANTA_REFERRAL_KEY = randomBytes(32).toString('hex');
+  process.env.LINQ_API_KEY = 'fake';
+  process.env.LINQ_AUTO_REPLY = 'true';
+  delete process.env.MS_INGEST_KEY;
+  const { handleMessage, GET: signals } = await import('../api/linq.js?game');
+  const rows = new Map();
+  const store = {
+    async read(path) { return rows.get(path); },
+    async create(path, value) {
+      if (!rows.has(path)) rows.set(path, value);
+      return rows.get(path);
+    },
+    async count(prefix) { return [...rows.keys()].filter(k => k.startsWith(prefix)).length; },
+  };
+  const sent = [];
+  t.mock.method(globalThis, 'fetch', async (url, opts) => {
+    assert.match(String(url), /^https:\/\/api\.linqapp\.com/);
+    sent.push(JSON.parse(opts.body).message.parts[0].value);
+    return new Response('ok');
+  });
+  const send = async (sender, text) => {
+    assert.equal((await handleMessage(deliver({ text, sender }), store)).status, 200);
+    return sent.at(-1);
+  };
+  const a = '+12025550111', b = '+12025550112', c = '+12025550113';
+  const code = playerCode(a);
+  assert.equal(code, playerCode('tel:+1 (202) 555-0111'));
+  assert.match(await send(a, 'START'), /nickname/);
+  const ticket = await send(a, 'Maya: PS5');
+  assert.match(ticket, /Maya!.*PlayStationary/);
+  assert.ok(ticket.includes('#invite=' + code));
+  const forward = await send(a, 'SHARE');
+  assert.ok(forward.includes(number) && forward.includes('#' + code));
+  assert.doesNotMatch(forward, /Maya|PlayStationary|PS5/);
+  await send(a, 'train #' + code);
+  assert.match(await send(a, 'REWARDS'), /No surprises/);
+  await send(b, 'START #' + code);
+  assert.match(await send(b, 'I am Ren and I want a robot'), /Ren!.*ChatGPFree.*\n\nYour friend earned/);
+  await send(b, 'train #' + code);
+  assert.match(await send(a, 'REWARDS'), /1 ready/);
+  const gift = await send(a, 'UNWRAP');
+  assert.match(gift, /Peppermint Scout/);
+  const token = gift.match(/#elves=([0-9a-f]+)/)[1];
+  const badge = card(new Request('https://example.com/api/badges?card=' + token));
+  assert.deepEqual(await badge.json(), { count: 1 });
+  assert.equal(card(new Request('https://example.com/api/badges?card=11')).status, 404);
+  assert.match(await send(a, 'UNWRAP'), /No unopened/);
+  await send(c, 'I want a plane #' + code);
+  const before = sent.length;
+  await Promise.all([send(a, 'UNWRAP'), send(a, 'UNWRAP')]);
+  assert.equal(sent.slice(before).filter(s => s.includes('Snowflake Tinker') && s.includes('Mystery toy')).length, 1);
+  assert.equal(await store.count('opened/'), 2);
+  const visible = JSON.stringify([await (await signals()).json(), await (await feed()).json()]);
+  for (const value of ['Maya','Ren',a,b,c,code,token]) assert.ok(!visible.includes(value));
+  assert.doesNotMatch(JSON.stringify([...rows]), /Maya|Ren|1202555|PS5/);
 });

@@ -1,4 +1,5 @@
 import { classify, reply } from '../../lib/wishes.js';
+import { parseWish, badges } from '../../lib/wish-text.js';
 
 const $ = (id) => document.getElementById(id);
 const card = $('wishCard');
@@ -58,6 +59,83 @@ function showDesk(open) {
 $('wishButton').onclick = () => showDesk(card.hidden);
 $('wishClose').onclick = () => showDesk(false);
 
+const nick = $('nickname');
+const line = $('textStart').getAttribute('href')?.match(/^sms:(\+\d+)/)?.[1];
+let invite = '', lastWish = '';
+function compose() {
+  const parsed = parseWish(input.value || lastWish);
+  const name = nick.value.trim() || parsed.name;
+  const tag = invite || parsed.invite;
+  const body = (parsed.wish && !/^start$/i.test(parsed.wish)
+    ? (name ? name + ': ' : '') + parsed.wish : 'START') + (tag ? ' #' + tag : '');
+  if (line) {
+    $('textWish').href = 'sms:' + line + '?&body=' + encodeURIComponent(body);
+    $('textWish').textContent = 'Text ' + line;
+    $('manualWish').textContent = body;
+    $('copyWish').textContent = 'Copy text';
+  }
+  return body;
+}
+input.addEventListener('input', compose);
+nick.addEventListener('input', compose);
+$('copyWish').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(compose());
+    $('copyWish').textContent = 'Copied!';
+  } catch {
+    const range = document.createRange();
+    range.selectNodeContents($('manualWish'));
+    window.getSelection().removeAllRanges();
+    window.getSelection().addRange(range);
+    $('copyWish').textContent = 'Select & copy';
+  }
+};
+async function openCard() {
+  const hash = new URLSearchParams(location.hash.slice(1));
+  const code = hash.get('invite')?.toUpperCase();
+  const token = hash.get('elves');
+  invite = /^[A-F0-9]{10}$/.test(code || '') ? code : '';
+  $('invitation').hidden = !invite;
+  $('elfGame').hidden = !line;
+  $('elfAlbum').hidden = true;
+  $('textStart').hidden = !line;
+  if (line) $('textStart').href = 'sms:' + line + '?&body=START' + (invite ? '%20%23' + invite : '');
+  compose();
+  if (invite) {
+    $('invitation').textContent = 'Invite #' + invite + ' · Text Santa your first wish to unlock your friend’s gift. Browser trials don’t count.';
+    showDesk(true);
+  }
+  if (!/^[a-f0-9]{24}$/.test(token || '')) return;
+  showDesk(true);
+  const album = $('elfAlbum');
+  album.hidden = false;
+  album.textContent = 'Opening your elf collection…';
+  try {
+    const response = await fetch('./api/badges?card=' + token);
+    if (!response.ok) throw Error();
+    const { count } = await response.json();
+    const title = document.createElement('strong');
+    title.textContent = badges[count - 1];
+    const ribbon = document.createElement('small');
+    ribbon.textContent = count + ' / ' + badges.length + ' ELF BADGES';
+    const grid = document.createElement('div');
+    grid.className = 'elfGrid';
+    const icons = ['🍬','❄️','🍪','🎀','☕','⭐','🎨','🛷','🧊','🦌','👑'];
+    badges.forEach((badge, i) => {
+      const tile = document.createElement('button');
+      tile.disabled = i >= count;
+      tile.textContent = tile.disabled ? '·' : icons[i];
+      tile.title = tile.disabled ? 'Locked' : badge;
+      tile.setAttribute('aria-label', tile.title);
+      tile.onclick = () => { title.textContent = badge; };
+      grid.append(tile);
+    });
+    album.replaceChildren(ribbon, title, grid);
+  } catch { album.textContent = 'Couldn’t open this badge. Text REWARDS for your latest link.'; }
+}
+window.addEventListener('hashchange', openCard);
+openCard();
+
 async function ask(message) {
   const response = await fetch('./api/brain', {
     method: 'POST',
@@ -88,8 +166,13 @@ form.onsubmit = async (event) => {
   submit.textContent = 'Sending…';
   input.blur();
   try {
-    const detail = await ask(message);
+    const parsed = parseWish(message);
+    const name = nick.value.trim() || parsed.name;
+    const detail = await ask(parsed.wish || 'START');
+    if (name && detail.kind >= 0) detail.reply = 'Ho ho ho, ' + name + '! ' + detail.reply;
+    lastWish = message;
     if (input.value.trim() === message) input.value = '';
+    compose();
     $('wishAnswer').textContent = detail.reply;
     document.dispatchEvent(new CustomEvent('browser-wish', { detail }));
     if (detail.inference) {

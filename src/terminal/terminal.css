@@ -899,11 +899,31 @@ body:has(#message:not([hidden])) #fps { visibility: hidden; }
 #wishStatus { font-size: 12px; color: #95eed0; }
 #wishWatch { width: 100%; background: #92eac9; color: #092c30; margin: 9px 0 0; }
 #wishForm { margin-top: 13px; gap: 6px; }
-#wishText, #wishTickets {
+#nickname, #wishText, #wishTickets {
   min-width: 0; width: 100%; border-radius: 10px; background: #051c2d;
   border: 1px solid #507486; color: white; padding: 9px; font: 14px system-ui;
 }
-#wishText::placeholder { color: #bed5dd; }
+#nickname::placeholder, #wishText::placeholder { color: #bed5dd; }
+#wishForm { display: grid; grid-template-columns: minmax(0, 1fr); }
+.wishRow { display: flex; gap: 6px; }
+#elfGame, #invitation, #elfAlbum {
+  margin: 9px 0; padding: 12px; background: #10394a; border: 1px solid #337370;
+  border-radius: 14px; font-size: 13px; line-height: 1.4;
+}
+#invitation { color: #dbfff5; }
+#elfGame small, #elfAlbum small { color: #ffda86; margin-bottom: 5px; }
+#elfGame p { margin: 5px 0 10px; }
+#textWish { display: inline-block; padding: 8px; border-radius: 9px; background: #91f4d4; color: #102638; font-weight: bold; text-decoration: none; }
+#copyWish { padding: 8px; }
+#manualWish { margin-top: 8px; color: #c7dfeb; overflow-wrap: anywhere; user-select: all; }
+.elfGrid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; margin-top: 8px; }
+.elfGrid button { font-size: 20px; padding: 2px; aspect-ratio: 1; border-radius: 50%; background: #684612; border: 2px solid #ffda86; }
+.elfGrid button:disabled { border-color: #345c72; color: #90a7b2; background: #092539; cursor: default; }
+.elfGrid button:hover:enabled { background: #906229; }
+@media (max-width: 600px) {
+  #nickname { font-size: 16px; }
+  body:has(#wishCard:not([hidden])) #wishCard:has(#invitation:not([hidden]), #elfAlbum:not([hidden])) { max-height: 76dvh; }
+}
 #wishTickets { margin-top: 9px; font-size: 12px; }
 #wishForm button { white-space: nowrap; background: #ffda86; color: #102638; }
 body:has(#wishCard:not([hidden])) #message { display: none; }

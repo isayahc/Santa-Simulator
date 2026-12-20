@@ -4,6 +4,8 @@ import { createHash, createHmac } from 'node:crypto';
 import { projectId } from '../lib/shipmas.js';
 import { recordTurn } from '../lib/turns.js';
 import { number, verifier, getReplyKey } from '../lib/linq-config.js';
+import { parseWish } from '../lib/wish-text.js';
+import { invitation, privateStore, playerCode, registerWish, rewards, rewardsReady, share } from '../lib/rewards.js';
 
 const replyKey = getReplyKey();
 const signal = 'polar-wishes-v2';
@@ -46,7 +48,7 @@ async function countSender(handle) {
   }
 }
 
-async function acknowledge(chat, id, kind, answer) {
+async function acknowledge(chat, id, answer) {
   const response = await fetch(
     'https://api.linqapp.com/api/partner/v3/chats/' + chat + '/messages',
     {
@@ -57,7 +59,7 @@ async function acknowledge(chat, id, kind, answer) {
           parts: [
             {
               type: 'text',
-              value: answer + (kind >= 0 ? ' Wish ' + id.slice(0, 6).toUpperCase() + '.' : ''),
+              value: answer,
             },
           ],
           idempotency_key: 'polar-' + id,
@@ -70,7 +72,11 @@ async function acknowledge(chat, id, kind, answer) {
   return response.ok;
 }
 
-export async function POST(request) {
+export function POST(request) {
+  return handleMessage(request, rewardsReady() ? privateStore : null);
+}
+
+export async function handleMessage(request, store) {
   if (!verifier) return status(503);
   const limit = 1024 * 1024;
   if (Number(request.headers.get('content-length')) > limit) return status(413);
@@ -113,32 +119,67 @@ export async function POST(request) {
   const seenKey = 'polar-seen-' + id;
   const previous = await cache.get(seenKey);
   if (previous?.done) return status(204);
-  const answer = previous?.answer ?? await answerWish(text);
+  const parsed = parseWish(text);
+  if (/^(stop|stopall|unsubscribe|cancel|end|quit|revoke|opt out|help)\b/i.test(parsed.wish))
+    return status(204);
+  const direct = replyKey && data.chat.is_group === false && /^[0-9a-f-]{36}$/i.test(data.chat.id);
+  const handle = data.sender_handle?.handle;
+  const code = direct && store && typeof handle === 'string' ? playerCode(handle) : '';
+  const command = /^(rewards|unwrap|share)$/i.test(parsed.wish);
+  const pending = 'polar-invite-' + code;
+  let answer = previous?.answer;
+  if (!answer) {
+    try {
+      if (code && /^share$/i.test(parsed.wish)) {
+        answer = await invitation(store, code, number);
+      } else if (command) {
+        answer = code ? await rewards(store, code, id, /^unwrap$/i.test(parsed.wish), number)
+          : { kind: -1, reply: 'Rewards are unavailable right now. Try again later.' };
+      } else {
+        answer = await answerWish(parsed.wish);
+        if (code && answer.kind >= 0) {
+          const invite = parsed.invite || await cache.get(pending) || '';
+          const credit = await registerWish(store, code, invite, id);
+          answer.extra = [credit, share(code, number)].filter(Boolean).join('\n');
+        } else if (code) {
+          if (parsed.invite) await cache.set(pending, parsed.invite, { ttl: 1800 });
+          answer.extra = 'Use a nickname and a wish, like Maya: PS5. Add a friend’s #code to your first wish. Text REWARDS to check gifts.';
+        }
+      }
+    } catch {
+      // Allow Linq to retry a partial write. Never acknowledge an unrecorded reward.
+      return status(503);
+    }
+  }
   const { kind } = answer;
 
   // Never store the message, sender or chat. Retries share one anonymous gesture.
   const at = previous?.at ?? Date.now();
-  if (!previous) {
+  const announce = !command || kind >= 0;
+  if (!previous && announce) {
     const recent = ((await cache.get(signal)) ?? []).filter(
       (item) => at - item.at < 60000 && item.id !== id,
     );
     await cache.set(signal, [...recent.slice(-31), { id, at, kind }], { ttl: 60 });
-    await cache.set(seenKey, { at, done: false, answer }, { ttl: 3900 });
     if (data.chat.is_group === false) waitUntil(countSender(data.sender_handle?.handle));
   }
-  const turn = { id, at, kind, start: /^\s*start\s*$/i.test(text), sent: false };
-  if (replyKey && data.chat.is_group === false && /^[0-9a-f-]{36}$/i.test(data.chat.id)) {
+  if (!previous) await cache.set(seenKey, { at, done: false, answer }, { ttl: 3900 });
+  const turn = { id, at, kind, start: /^start$/i.test(parsed.wish), sent: false };
+  if (direct) {
     try {
-      turn.sent = await acknowledge(data.chat.id, id, kind, answer.reply);
+      const hello = parsed.name && !command ? 'Ho ho ho, ' + parsed.name + '! ' : '';
+      const receipt = kind >= 0 ? ' Wish ' + id.slice(0, 6).toUpperCase() + '.' : '';
+      turn.sent = await acknowledge(data.chat.id, id, hello + answer.reply + receipt +
+        (answer.extra ? '\n\n' + answer.extra : ''));
     } catch {
       turn.sent = false;
     }
     if (!turn.sent) {
-      await recordTurn(turn);
+      if (announce) await recordTurn(turn);
       return status(502);
     }
   }
-  await recordTurn(turn);
+  if (announce) await recordTurn(turn);
   await cache.set(seenKey, { at, done: true }, { ttl: 3900 });
   return status(200);
 }
