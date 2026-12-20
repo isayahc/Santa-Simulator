@@ -787,11 +787,3 @@ aside {
     display: none;
   }
 }
-nav a {
-  white-space: nowrap;
-  color: #d4e7f5;
-  text-decoration: none;
-  font-weight: 700;
-  padding: 6px;
-  font-size: 12px;
-}

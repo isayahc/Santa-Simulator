@@ -57,7 +57,9 @@ try {
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await mkdir('test-results', { recursive: true });
-  await page.goto(server.resolvedUrls.local[0] + 'terminal.html');
+  const home = server.resolvedUrls.local[0];
+  await page.goto(home);
+  assert.equal(await page.locator('nav a').count(), 0);
   await page.locator('#loading').waitFor({ state: 'detached' });
   await page.locator('#pick').selectOption({ label: 'Jun · Lift 2' });
   const pickup = await page.evaluate(() => {
@@ -139,6 +141,9 @@ try {
   await page.locator('#shop').click();
   await page.locator('#menu').click();
   await page.locator('#giftSearch').waitFor();
+  await page.goto(home + 'terminal.html?from=bookmark#terminal');
+  await page.waitForURL(home + '?from=bookmark#terminal');
+  await page.locator('#yard').waitFor();
   assert.deepEqual(errors, []);
   console.log('Terminal passed', haul, drop, result.receipts.length, result.voyage);
 } finally {

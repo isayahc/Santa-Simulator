@@ -1,6 +1,6 @@
 # Polar Freight
 
-This Vite entry imports the Polar Container Terminal scenario. The Christmas Eve mission and this scenario use different inventories and runtimes. Only the terminal page downloads MuJoCo and the Polar Freight adapter.
+The root page loads this scenario through `src/terminal/main.js`. The simulation runs locally in the browser using the Polar Freight adapter and MuJoCo.
 
 ## How the handoff works
 
@@ -15,7 +15,7 @@ Run `npm run test:terminal` with a Playwright Chromium installation, or use `SAN
 
 ## Rebuilding the Rust adapter
 
-The included `polar.wasm` is built from `bridge/`. Use a separate checkout for its pinned FormaRust lifecycle API so the main mission’s contract checkout is unaffected. Run from the repository root.
+The included `polar.wasm` is built from `bridge/`. The build uses the pinned FormaRust lifecycle API. Run from the repository root.
 
 ```sh
 git init .contract/polar-forma
