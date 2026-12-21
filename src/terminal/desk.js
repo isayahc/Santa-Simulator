@@ -1,5 +1,5 @@
 import { CUSTOM, design, product } from '../../lib/blueprints.js';
-import { classify, reply } from '../../lib/wishes.js';
+import { classify, classics, classicGift, reply } from '../../lib/wishes.js';
 import { parseWish, badges } from '../../lib/wish-text.js';
 
 const $ = (id) => document.getElementById(id);
@@ -100,7 +100,11 @@ async function openCard() {
   $('elfGame').hidden = !line;
   $('elfAlbum').hidden = true;
   $('textStart').hidden = !line;
-  if (line) $('textStart').href = 'sms:' + line + '?&body=START' + (invite ? '%20%23' + invite : '');
+  if (line) {
+    $('textStart').href = 'sms:' + line + '?&body=START' + (invite ? '%20%23' + invite : '');
+    $('santaInvite').href = $('textStart').href;
+    $('santaNumber').textContent = line.replace(/^\+1(\d{3})(\d{3})(\d{4})$/, '+1 ($1) $2-$3');
+  }
   compose();
   if (invite) {
     $('invitation').textContent = 'Invite #' + invite + ' · Text Santa your first wish to unlock your friend’s gift. Browser trials don’t count.';
@@ -138,6 +142,8 @@ window.addEventListener('hashchange', openCard);
 openCard();
 
 async function ask(message) {
+  const classic = classicGift(message);
+  if (classic) return { kind: classic.kind, reply: reply(classic.kind) };
   const response = await fetch('./api/brain', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -192,6 +198,17 @@ form.onsubmit = async (event) => {
     submit.textContent = 'Ask Santa';
   }
 };
+for (const { label } of classics) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = label;
+  button.onclick = () => {
+    if (submit.disabled) return;
+    input.value = 'Classic ' + label;
+    form.requestSubmit();
+  };
+  $('classics').append(button);
+}
 $('tryStart').onclick = () => {
   input.value = 'START';
   form.requestSubmit();

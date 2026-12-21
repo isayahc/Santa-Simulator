@@ -14,7 +14,7 @@ The model may omit details or misidentify parts. These are stylized previews. Th
 
 ### Hybrid demo limits
 
-Both channels use the same [wish handler](lib/santa.js). In production, every gift request goes to the designer first, even if it mentions a catalog item. The server strips common contact patterns and limits the brief to 220 characters. The shared scene receives only validated labels and bounded geometry. Avoid personal details.
+Both channels use the same [wish handler](lib/santa.js). In production, ordinary wishes go to the designer first, even if they mention a catalog item. For a repeatable demo, select **PS5** under **Santa’s knockoffs** or text `Classic PS5` to get the PlayStationary 5. Try `Classic iPhone`, `Classic Lamborghini` or `Classic AirPods` for the other parody builds. Selecting **Santa** shows a tappable speech bubble with the configured text number. The server strips common contact patterns and limits the brief to 220 characters. The shared scene receives only validated labels and bounded geometry. Avoid personal details.
 
 Gateway calls require production Vercel OIDC, private Blob access and a budget reservation. When a detailed design is unavailable, Qwen on Luxor can propose a **Simplified design** using library parts. Otherwise Santa asks for more detail. Static demos and nonproduction previews retain the local catalog. The Gateway can work independently after the Luxor lease ends.
 
