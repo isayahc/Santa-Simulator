@@ -1,3 +1,5 @@
+import { planAssembly } from '../lib/assembly.js';
+import { product, CUSTOM } from '../lib/blueprints.js';
 import { chromium } from 'playwright';
 import { createServer } from 'vite';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -110,6 +112,11 @@ try {
   await page.route('**/api/brain', async (route) => {
     const body = route.request().postData();
     trials.push(JSON.parse(body).message);
+    // Recorded decomposition from local Qwen. The normal planner and workshop run in CI.
+    if (trials.at(-1)==='vaccum pump') {
+      const plan = planAssembly('Vacuum Pump\nhandle, hose, motor, suction, bag',trials.at(-1));
+      return route.fulfill({json:{...plan,kind:CUSTOM,reply:product(plan.blueprint).answer}});
+    }
     const response = await brain(new Request(home + 'api/brain', { method: 'POST', body }));
     await route.fulfill({ json: await response.json() });
   });
@@ -228,8 +235,21 @@ try {
   assert.equal(castle.orders.length, initial.orders.length+1);
   assert.equal(castle.stage, 'Blueprint ready');
   await page.click('#wishButton');
+  await page.fill('#wishText','vaccum pump');
+  await page.press('#wishText','Enter');
+  await page.locator('#wishProduct').filter({hasText:'Vacuum Pump'}).waitFor();
+  await page.click('#blueprint summary');
+  const file = await page.getAttribute('#exportPlan','href');
+  const plan = JSON.parse(decodeURIComponent(file.split(',')[1]));
+  assert.equal(plan.parts.length,6);
+  assert.equal(plan.parts[2].mount.parent,1);
+  assert.equal(plan.parts[4].mount.parent,3);
+  assert.ok(plan.parts.every(p=>p.grams>0 && p.sizeMm.every(d=>d>0)));
+  await page.click('#wishLab');
+  await page.evaluate(() => window.inspectLab(10));
+  await page.click('#wishButton');
   assert.deepEqual(await page.evaluate(()=>window.verifyWishes(true)),
-    [['Purple Dragon',2,true],['Gold Castle',2,true]]);
+    [['Purple Dragon',2,true],['Gold Castle',2,true],['Vacuum Pump',2,true]]);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(home + '#invite=AB1234CD56');
   await page.locator('#invitation').waitFor();
@@ -253,7 +273,7 @@ try {
   await page.locator('#turns li').filter({ hasText: 'Gold Castle' }).waitFor();
   assert.equal(await page.locator('#turns li').count(), 2);
   assert.deepEqual(errors, []);
-  console.log('Signed wish reached the manifest. 11 standard and 2 custom recipes weighed and loaded.');
+  console.log('Signed wish reached the manifest. 11 standard and 3 custom recipes weighed and loaded.');
 } finally {
   await browser?.close();
   await server.close();

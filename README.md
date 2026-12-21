@@ -4,6 +4,14 @@
 
 Ask Santa for a PS5 and the elves build a **PlayStationary 5**. The pause screen is permanent. Every accepted wish reserves a real spot on the simulated production line. Follow your toy from raw materials to the workbench, then find it on Santa’s sleigh.
 
+## Design a new miniature
+
+Try `a telescope` or `a vacuum pump`. Select **Inspect parts & connections** and download the JSON blueprint. **Watch R&D** shows the same components coming together. In iMessage, the private reply identifies the object. Public displays use component labels for these prototypes.
+
+This toy-scale workflow borrows the idea of typed parts, connections and checks from [OpenForma](https://github.com/Mapped-Assembly/OpenForma). Qwen names visible components. The [part library](lib/components.js) supplies reusable dimensions and materials. The [planner](lib/assembly.js) attaches components to earlier parts, checks bounding boxes and fits the assembly on the bench. The order includes Rust’s target weights. The JSON uses a game-specific format and is unsuitable for fabrication.
+
+The model may omit details or misidentify parts. The planner discards unsupported components and may add a central body. It retries an invalid design once if time permits, then asks for clarification. A valid layout can still resemble the requested object only loosely. The existing catalog and familiar toy patterns remain available offline.
+
 ## Watch the elves research a wish
 
 After a web or iMessage wish arrives, choose **Watch R&D** on its ticket. Two elves open the request, sketch a wireframe and test the fit of the pieces. The board shows the ticket’s actual part quantities and target weights. Select a previous ticket to replay it or choose **Run to my build** to follow production.
@@ -18,7 +26,7 @@ Try **a purple dragon with a gold crown** and then **a blue rocket with red fins
 
 Qwen chooses a [validated blueprint](lib/blueprints.js) with a body, proportions, material, colors and attachments. The [3D builder](src/terminal/custom.js) combines primitives into separately weighed parts. [Rust](src/terminal/bridge/src/lib.rs) calculates target grams from part volume and simulated material density. MuJoCo measures the pieces before the gift can leave the bench.
 
-Unusual wishes use a limited set of shapes and may come out as stylized sculptures. Each browser holds up to 64 distinct custom designs per voyage. When Luxor is offline, familiar subjects like dragons, castles and rockets still work from local patterns. Only live model responses show the Luxor timing badge.
+Each browser holds up to 64 distinct custom designs per voyage. When Luxor is offline, familiar subjects like dragons, castles and rockets still work from local patterns. Only live model responses show the Luxor timing badge.
 
 ## Try it in a minute
 
@@ -87,7 +95,7 @@ See the [latest CI results](https://github.com/isayahc/Santa-Simulator/actions) 
 | Evidence | What it verifies |
 | --- | --- |
 | [Signed webhook tests](tests/linq.test.js) | Signature rejection, retries, privacy, model fallback, referral eligibility and concurrent claims |
-| [Phone and workshop test](scripts/phone-smoke.mjs) | Santa’s phone gesture, eleven classic recipes and two custom designs weighed and loaded, the prefilled invite and badge collection |
+| [Phone and workshop test](scripts/phone-smoke.mjs) | Santa’s phone gesture, eleven classic recipes and three custom designs weighed and loaded, the prefilled invite and badge collection |
 | [Terminal test](scripts/terminal-smoke.mjs) | Pallet forces, inspection holds, log filters, mobile layout and the goal celebration |
 
 The automated tests use synthetic messages and simulated outbound delivery. The live iMessage flow above is the carrier test. CI also uploads browser screenshots as `santa-browser-evidence`.

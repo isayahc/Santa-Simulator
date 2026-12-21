@@ -172,6 +172,7 @@ form.onsubmit = async (event) => {
     const parsed = parseWish(message);
     const name = nick.value.trim() || parsed.name;
     const detail = await ask(parsed.wish || 'START');
+    if (detail.title) detail.reply = detail.title + '! ' + detail.reply;
     if (name && detail.kind >= 0) detail.reply = 'Ho ho ho, ' + name + '! ' + detail.reply;
     lastWish = message;
     if (input.value.trim() === message) input.value = '';
