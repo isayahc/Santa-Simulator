@@ -1,0 +1,103 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { reserve, slots, generate } from '../lib/gateway.js';
+import { compile, parseLayout } from '../lib/assembly.js';
+import { buildToy } from '../src/terminal/custom.js';
+import { answerWish } from '../lib/santa.js';
+
+const design = 'Vacuum Pump\nbase box 6 2 6 black pine 0 top 0 0\ntank drum 4 8 4 silver wire 1 top 0 0\nhandle box 8 1 1 teal wire 2 front 0 0\npipe drum 2 6 2 silver wire 2 front 0 0\ndial disc 2 2 1 white wire 2 front 2 0';
+const signal = () => AbortSignal.timeout(5000);
+
+test('A valid plan drives actual part dimensions, attachment points and colors', () => {
+  const {blueprint} = parseLayout(design,'vaccum pump');
+  const parts = compile(blueprint);
+  const model = buildToy(blueprint);
+  assert.equal(model.children.length,5);
+  assert.equal(parts[1].parent,0);
+  assert.equal(parts[1].size[1]/parts[1].size[0],2);
+  assert.equal(parts[2].color,'teal');
+  assert.equal(parts[3].stock,'wire');
+  assert.ok(parts.every(p=>p.at[1]>=p.size[1]/2-1e-8));
+  assert.ok(model.children.every(p=>p.userData.cc>0));
+  for (const invalid of ['dial box 30 1 1 white wire 2 top 0 0','dial box 1 1 1 black wire 5 top 0 0',
+    'dial text 1 1 1 blue wire 1 top 0 0','constructor box 2 2 2 red wire 1 front 0 0',
+    'dial box 1 1 1 silver wire 1 top 6 0','dial box NaN 1 1 gold wire 1 top 0 0']) {
+    assert.equal(parseLayout(design.replace(/dial .+$/,invalid),'vacuum pump'),null);
+  }
+  assert.equal(parseLayout(design,'bicycle'),null);
+});
+
+test('One shared counter fails closed on races, exhaustion, corruption and unavailable storage', async () => {
+  let used = slots-1;
+  const store = {
+    async get() { return {statusCode:200,blob:{etag:String(used)},stream:JSON.stringify({used})}; },
+    async put(_,data,options) {
+      if (options.ifMatch!==String(used)) throw Error('412');
+      used = JSON.parse(data).used;
+    },
+  };
+  const results = await Promise.all(Array.from({length:12},()=>reserve(signal(),store)));
+  assert.equal(results.filter(Boolean).length,1);
+  assert.equal(used,slots);
+  assert.equal(await reserve(signal(),store),false);
+  used = -1;
+  assert.equal(await reserve(signal(),store),false);
+  assert.equal(await reserve(signal(),{}),false);
+  assert.ok(slots*0.005<=4.90);
+});
+
+test('Every repair needs its own permit, failures do not leak credentials', async t => {
+  process.env.VERCEL_OIDC_TOKEN = 'fake-oidc';
+  t.after(()=>{delete process.env.VERCEL_OIDC_TOKEN;});
+  let attempts=0, permits=0;
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    assert.equal(new URL(url).hostname,'ai-gateway.vercel.sh');
+    assert.equal(opts.headers.Authorization,'Bearer fake-oidc');
+    assert.equal(JSON.parse(opts.body).max_tokens,1100);
+    attempts++;
+    return Response.json({choices:[{message:{content:attempts===1?'bad':design}}]});
+  });
+  const plan = await generate('vacuum pump',signal(),[],async()=>++permits<=2);
+  assert.equal(plan.title,'Vacuum Pump');
+  assert.doesNotMatch(JSON.stringify(plan),/fake-oidc/);
+  assert.equal(await generate('vacuum pump',signal(),[],async()=>false),null);
+  assert.equal(attempts,2);
+  assert.equal(permits,2);
+});
+
+test('A missing budget store leaves Luxor in charge, even with OIDC enabled', async t => {
+  Object.assign(process.env,{VERCEL_OIDC_TOKEN:'test',VERCEL_ENV:'production',
+    SANTA_LUXOR:JSON.stringify({url:'https://model.example',token:'fake',until:Date.now()+10000})});
+  delete process.env.BLOB_READ_WRITE_TOKEN;
+  t.mock.method(globalThis,'fetch',async url=>{
+    assert.equal(new URL(url).hostname,'model.example');
+    return Response.json({choices:[{message:{content:'Vacuum Pump\nhandle, hose, motor, suction, bag'}}]});
+  });
+  const answer = await answerWish('vacuum pump');
+  assert.equal(answer.inference.provider,'Luxor');
+  assert.equal(answer.title,'Vacuum Pump');
+});
+
+test('Hybrid handoff uses Qwen roles, sanitized wish and a bounded narrator with fallback',async t=>{
+  process.env.SANTA_LUXOR = JSON.stringify({url:'https://model.example',token:'fake',until:Date.now()+10000});
+  t.mock.method(globalThis,'fetch',async (url,opts)=>{
+    const req=JSON.parse(opts.body);
+    const content=req.max_tokens===52 ? 'Vacuum Pump\nhandle, hose, motor, suction, bag' : 'The elves are fitting the dial!';
+    return Response.json({choices:[{message:{content}}]});
+  });
+  let args;
+  const service = {ready:()=>true, design:async(wish,deadline,roles)=>{
+    args={wish,roles};
+    return parseLayout(design,wish);
+  }};
+  const result=await answerWish('vacuum pump user@example.org +12025550191',service);
+  assert.equal(args.wish,'vacuum pump');
+  assert.ok(args.roles.includes('motor'));
+  assert.equal(result.inference.provider,'Vercel + Luxor');
+  assert.match(result.reply,/fitting the dial/);
+  assert.equal(result.blueprint.layout.length,5);
+  service.design = async()=>{throw Error('quota')};
+  const fallback=await answerWish('vacuum pump',service);
+  assert.equal(fallback.inference.provider,'Luxor');
+  assert.equal(fallback.blueprint.layout,undefined);
+});

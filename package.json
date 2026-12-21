@@ -6,7 +6,7 @@
     "dev": "vite --host 127.0.0.1",
     "build": "vite build --target esnext --base ./",
     "preview": "vite preview --host 127.0.0.1",
-    "test": "node --test tests/linq.test.js && npm run test:terminal",
+    "test": "node --test tests/linq.test.js tests/hybrid.test.js && npm run test:terminal",
     "test:browser": "npm run test:terminal",
     "test:terminal": "node scripts/terminal-smoke.mjs",
     "test:phone": "node scripts/phone-smoke.mjs"

@@ -10,6 +10,7 @@ delete process.env.MS_INGEST_KEY;
 delete process.env.MS_PROJECT_ID;
 delete process.env.LINQ_AUTO_REPLY;
 delete process.env.LINQ_API_KEY;
+delete process.env.BLOB_READ_WRITE_TOKEN;
 delete process.env.SANTA_LUXOR;
 delete process.env.SANTA_REFERRAL_KEY;
 const { GET, POST } = await import('../api/linq.js');

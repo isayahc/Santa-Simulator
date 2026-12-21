@@ -4,13 +4,21 @@
 
 Ask Santa for a PS5 and the elves build a **PlayStationary 5**. The pause screen is permanent. Every accepted wish reserves a real spot on the simulated production line. Follow your toy from raw materials to the workbench, then find it on Santa’s sleigh.
 
-## Design a new miniature
+## Version 8 · Design a new miniature
 
 Try `a telescope` or `a vacuum pump`. Select **Inspect parts & connections** and download the JSON blueprint. **Watch R&D** shows the same components coming together. In iMessage, the private reply identifies the object. Public displays use component labels for these prototypes.
 
-This toy-scale workflow borrows the idea of typed parts, connections and checks from [OpenForma](https://github.com/Mapped-Assembly/OpenForma). Qwen names visible components. The [part library](lib/components.js) supplies reusable dimensions and materials. The [planner](lib/assembly.js) attaches components to earlier parts, checks bounding boxes and fits the assembly on the bench. The order includes Rust’s target weights. The JSON uses a game-specific format and is unsuitable for fabrication.
+This toy-scale workflow borrows the idea of typed parts, connections and checks from [OpenForma](https://github.com/Mapped-Assembly/OpenForma). For unfamiliar builds, Qwen on Luxor suggests visible components. In production, the [hybrid designer](lib/gateway.js) asks GPT-OSS 120B via Vercel AI Gateway for up to eight pieces with individual shapes, dimensions, colors, materials, parent links, mounting faces and offsets. The [part library](lib/components.js) supplies fallback geometry. Luxor also writes the elf update when available. The [planner](lib/assembly.js) attaches components to earlier parts, checks bounding boxes and fits the assembly on the bench. The order includes Rust’s target weights. The JSON uses a game-specific format and is unsuitable for fabrication.
 
-The model may omit details or misidentify parts. The planner discards unsupported components and may add a central body. It retries an invalid design once if time permits, then asks for clarification. A valid layout can still resemble the requested object only loosely. The existing catalog and familiar toy patterns remain available offline.
+The model may omit details or misidentify parts. These are stylized previews. The checks use nominal part boxes and exclude decorative details. The planner discards unsupported components and may add a central body. It retries an invalid design once if time permits, then asks for clarification. A valid layout can still resemble the requested object only loosely. The existing catalog and familiar toy patterns remain available offline.
+
+### Hybrid demo limits
+
+Both channels use the same [wish handler](lib/santa.js). Catalog gifts and familiar silhouettes keep their existing paths. For new designs the server removes common contact patterns, limits wish text to 220 characters and sends it with approved component labels to the Gateway. The shared scene only receives validated labels and numeric layout data. Avoid personal details.
+
+The Gateway path requires production Vercel OIDC and private Blob access. Previews, missing credentials, a failed reservation, invalid geometry, rate limits and outages fall back to the local planner. The Gateway may also run alone when the Luxor lease has ended. The health flag reports configuration, not remaining credits.
+
+The demo uses a non-renewing $5 Vercel project budget. A private conditional write reserves one slot before each Gateway call, including repairs and failed requests. A single counter covers both channels and deployments. The 980-call allowance reserves $0.005 per attempt, leaving $0.10 headroom at the tested prices. Reservations do not reset or refund. Keep the counter in place and recheck pricing before changing models. The existing Luxor lease and normal Blob operations are separate from Gateway credits.
 
 ## Watch the elves research a wish
 
@@ -80,7 +88,7 @@ curl -sS https://santa-simulator.vercel.app/api/brain \
   -d '{"message":"Wireless music for my ears"}'
 ```
 
-Look for `kind: 7`, **AirPlanks Max**, and an `inference` object with the provider, model and elapsed milliseconds. The screenshot shows a single live request. Timing varies. The inference deadline is 4.5 seconds. The judging sandbox is scheduled to stop on **December 23, 2026 at 23:23 UTC**. After that, catalog matching and clarification remain available.
+Look for `kind: 7`, **AirPlanks Max**, and an `inference` object with the provider, model and elapsed milliseconds. The screenshot shows a single live request. Timing varies. The initial Luxor pass has a 4.5-second deadline. Hybrid designs have up to 9 seconds for planning and 1.4 seconds for narration. The judging sandbox is scheduled to stop on **December 23, 2026 at 23:23 UTC**. After that, catalog matching and clarification remain available.
 
 ### Inside the workshop
 
@@ -95,7 +103,7 @@ See the [latest CI results](https://github.com/isayahc/Santa-Simulator/actions) 
 | Evidence | What it verifies |
 | --- | --- |
 | [Signed webhook tests](tests/linq.test.js) | Signature rejection, retries, privacy, model fallback, referral eligibility and concurrent claims |
-| [Phone and workshop test](scripts/phone-smoke.mjs) | Santa’s phone gesture, eleven classic recipes and three custom designs weighed and loaded, the prefilled invite and badge collection |
+| [Phone and workshop test](scripts/phone-smoke.mjs) | Santa’s phone gesture, eleven classic recipes and four custom designs weighed and loaded, the prefilled invite and badge collection |
 | [Terminal test](scripts/terminal-smoke.mjs) | Pallet forces, inspection holds, log filters, mobile layout and the goal celebration |
 
 The automated tests use synthetic messages and simulated outbound delivery. The live iMessage flow above is the carrier test. CI also uploads browser screenshots as `santa-browser-evidence`.
