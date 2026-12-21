@@ -63,12 +63,14 @@ export function buildToy(plan) {
         add('barrel',tint,0,0,0,y,x,z,Math.PI/2);
       } else if (shape === 'disc') {
         add('barrel',tint,0,0,0,x,z,y).rotation.x = Math.PI/2;
-      } else if (role === 'handle') {
+      } else if (role === 'handle' && !plan.layout) {
         for (const s of both) add('block',tint,s*x*.4,0,0,x*.2,y,z);
         add('block',tint,0,y*.35,0,x,y*.3,z);
       } else {
         add(({box:'block',drum:'barrel',ball:'ball',cone:'cone'})[shape],tint,0,0,0,x,y,z);
       }
+      // The designer specifies each visible feature of a detailed layout.
+      if (plan.layout) continue;
       // Construction detail stays with its parent when weighed and exploded.
       if (role === 'motor' || role === 'hose') {
         for(let i=-2;i<=2;i++) {

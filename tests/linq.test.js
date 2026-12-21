@@ -111,6 +111,7 @@ test('signed START and a follow-up use the same replies as browser trials, with 
   const project = 'demo-project';
   const secret = 'test-only-ingest';
   process.env.VERCEL_ENV = 'production';
+  t.after(()=>{delete process.env.VERCEL_ENV;});
   process.env.MS_PROJECT_ID = project;
   process.env.MS_INGEST_KEY = secret;
   process.env.LINQ_AUTO_REPLY = 'true';
@@ -140,7 +141,8 @@ test('signed START and a follow-up use the same replies as browser trials, with 
   const start = await (await ask('START')).json();
   const wish = await (await ask('PS5')).json();
   assert.match(start.reply, /What do you want/);
-  assert.match(wish.reply, /PlayStationary/);
+  assert.equal(wish.kind,-2); // Production without either designer must ask for detail.
+  assert.match(wish.reply,/shape or parts/);
   assert.deepEqual(await (await feed()).json(), initial);
   for (const args of [
     { text: 'STOP' },
@@ -158,7 +160,7 @@ test('signed START and a follow-up use the same replies as browser trials, with 
   const follow = 'Ada, user@example.org ' + sender + ' asks for a PS5';
   assert.equal((await api.POST(deliver({ text: follow }))).status, 200);
   assert.equal(answers[0], start.reply);
-  assert.ok(answers[1].startsWith('Ho ho ho, Ada! ' + wish.reply + ' Wish '));
+  assert.equal(answers[1],'Ho ho ho, Ada! ' + wish.reply);
   const digest = createHmac('sha256', secret)
     .update(project + ':linq:' + sender)
     .digest('hex')
@@ -169,7 +171,7 @@ test('signed START and a follow-up use the same replies as browser trials, with 
   assert.equal(turns.length, 5);
   assert.deepEqual(turns.slice(-2), [
     { user: 'START', reply: start.reply },
-    { user: 'Wish for a game console', reply: wish.reply },
+    { user: 'Other request', reply: wish.reply },
   ]);
   const healthInfo = await health().json();
   assert.ok(healthInfo.senderCounterConfigured && healthInfo.repliesConfigured);

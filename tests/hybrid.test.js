@@ -27,6 +27,36 @@ test('A valid plan drives actual part dimensions, attachment points and colors',
   assert.equal(parseLayout(design,'bicycle'),null);
 });
 
+test('Send the full wish to the designer before catalog matches and familiar patterns',async () => {
+  const calls=[];
+  const service={ready:()=>true,design:async (wish,signal,...hints)=>{
+    calls.push(wish);
+    assert.deepEqual(hints,[]);
+    return parseLayout(design.replace('Vacuum Pump',wish),wish);
+  }};
+  const wishes=['slippers','Purple Dragon','PS5','Sneakers with wings'];
+  for (const wish of wishes) {
+    const answer=await answerWish(wish,service);
+    assert.equal(answer.title,wish);
+    assert.ok(answer.blueprint.layout);
+  }
+  assert.equal((await answerWish('START',service)).kind,-1);
+  assert.deepEqual(calls,wishes);
+  service.design=async()=>null;
+  for (const wish of wishes) assert.equal((await answerWish(wish,service)).kind,-2);
+});
+
+test('Unfamiliar parts and tall proportions keep the generated dimensions',()=>{
+  const {blueprint}=parseLayout(design.replace('tank drum 4 8 4','bellows drum 2 20 2'),'vacuum pump');
+  assert.equal(blueprint.roles[1],'piece');
+  const unfamiliar=parseLayout(design.replace(/^\w+ (?=box|drum|disc)/gm,'unlisted '),'vacuum pump');
+  assert.deepEqual(unfamiliar.blueprint.roles,Array(5).fill('piece'));
+  assert.deepEqual(unfamiliar.blueprint.layout,parseLayout(design,'vacuum pump').blueprint.layout);
+  const part=compile(blueprint)[1];
+  assert.equal(part.size[1]/part.size[0],10);
+  assert.equal(buildToy(blueprint).children.length,5);
+});
+
 test('One shared counter fails closed on races, exhaustion, corruption and unavailable storage', async () => {
   let used = slots-1;
   const store = {
@@ -57,10 +87,10 @@ test('Every repair needs its own permit, failures do not leak credentials', asyn
     attempts++;
     return Response.json({choices:[{message:{content:attempts===1?'bad':design}}]});
   });
-  const plan = await generate('vacuum pump',signal(),[],async()=>++permits<=2);
+  const plan = await generate('vacuum pump',signal(),async()=>++permits<=2);
   assert.equal(plan.title,'Vacuum Pump');
   assert.doesNotMatch(JSON.stringify(plan),/fake-oidc/);
-  assert.equal(await generate('vacuum pump',signal(),[],async()=>false),null);
+  assert.equal(await generate('vacuum pump',signal(),async()=>false),null);
   assert.equal(attempts,2);
   assert.equal(permits,2);
 });
@@ -74,15 +104,16 @@ test('A missing budget store leaves Luxor in charge, even with OIDC enabled', as
     return Response.json({choices:[{message:{content:'Vacuum Pump\nhandle, hose, motor, suction, bag'}}]});
   });
   const answer = await answerWish('vacuum pump');
-  assert.equal(answer.inference.provider,'Luxor');
+  assert.equal(answer.inference.provider,'Luxor fallback');
   assert.equal(answer.title,'Vacuum Pump');
 });
 
-test('Hybrid handoff uses Qwen roles, sanitized wish and a bounded narrator with fallback',async t=>{
+test('Hybrid handoff uses an independent design, sanitized wish and a bounded narrator with fallback',async t=>{
   process.env.SANTA_LUXOR = JSON.stringify({url:'https://model.example',token:'fake',until:Date.now()+10000});
+  let narration='The elves are fitting the dial!';
   t.mock.method(globalThis,'fetch',async (url,opts)=>{
     const req=JSON.parse(opts.body);
-    const content=req.max_tokens===52 ? 'Vacuum Pump\nhandle, hose, motor, suction, bag' : 'The elves are fitting the dial!';
+    const content=req.max_tokens===52 ? 'Vacuum Pump\nhandle, hose, motor, suction, bag' : narration;
     return Response.json({choices:[{message:{content}}]});
   });
   let args;
@@ -92,12 +123,19 @@ test('Hybrid handoff uses Qwen roles, sanitized wish and a bounded narrator with
   }};
   const result=await answerWish('vacuum pump user@example.org +12025550191',service);
   assert.equal(args.wish,'vacuum pump');
-  assert.ok(args.roles.includes('motor'));
+  assert.equal(args.roles,undefined);
   assert.equal(result.inference.provider,'Vercel + Luxor');
   assert.match(result.reply,/fitting the dial/);
   assert.equal(result.blueprint.layout.length,5);
+  for (narration of ['The elves crafted a functional toy water system.',
+    'The elves crafted a functional toy vehicle.', 'The elves are fitting the wing!']) {
+    const safe = await answerWish('vacuum pump',service);
+    assert.equal(safe.title,'Vacuum Pump');
+    assert.doesNotMatch(safe.reply,/water system|vehicle|wing/);
+    assert.match(safe.reply,/5 pieces/);
+  }
   service.design = async()=>{throw Error('quota')};
   const fallback=await answerWish('vacuum pump',service);
-  assert.equal(fallback.inference.provider,'Luxor');
+  assert.equal(fallback.inference.provider,'Luxor fallback');
   assert.equal(fallback.blueprint.layout,undefined);
 });

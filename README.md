@@ -2,21 +2,21 @@
 
 **[Open the live workshop](https://santa-simulator.vercel.app/) · Text `START` to +1 (629) 316-4038 · [View the test run](https://github.com/isayahc/Santa-Simulator/actions/workflows/ci.yml)**
 
-Ask Santa for a PS5 and the elves build a **PlayStationary 5**. The pause screen is permanent. Every accepted wish reserves a real spot on the simulated production line. Follow your toy from raw materials to the workbench, then find it on Santa’s sleigh.
+Ask Santa for fluffy purple slippers or a telescope. Every accepted wish reserves a real spot on the simulated production line. Follow your toy from raw materials to the workbench, then find it on Santa’s sleigh.
 
 ## Version 8 · Design a new miniature
 
 Try `a telescope` or `a vacuum pump`. Select **Inspect parts & connections** and download the JSON blueprint. **Watch R&D** shows the same components coming together. In iMessage, the private reply identifies the object. Public displays use component labels for these prototypes.
 
-This toy-scale workflow borrows the idea of typed parts, connections and checks from [OpenForma](https://github.com/Mapped-Assembly/OpenForma). For unfamiliar builds, Qwen on Luxor suggests visible components. In production, the [hybrid designer](lib/gateway.js) asks GPT-OSS 120B via Vercel AI Gateway for up to eight pieces with individual shapes, dimensions, colors, materials, parent links, mounting faces and offsets. The [part library](lib/components.js) supplies fallback geometry. Luxor also writes the elf update when available. The [planner](lib/assembly.js) attaches components to earlier parts, checks bounding boxes and fits the assembly on the bench. The order includes Rust’s target weights. The JSON uses a game-specific format and is unsuitable for fabrication.
+This toy-scale workflow borrows the idea of typed parts, connections and checks from [OpenForma](https://github.com/Mapped-Assembly/OpenForma). In production, the [hybrid designer](lib/gateway.js) asks GPT-OSS 120B via Vercel AI Gateway for up to eight pieces with individual shapes, dimensions, colors, materials, parent links, mounting faces and offsets. The [part library](lib/components.js) supplies fallback geometry. Luxor also writes the elf update when available. The [planner](lib/assembly.js) attaches components to earlier parts, checks bounding boxes and fits the assembly on the bench. The order includes Rust’s target weights. The JSON uses a game-specific format and is unsuitable for fabrication.
 
-The model may omit details or misidentify parts. These are stylized previews. The checks use nominal part boxes and exclude decorative details. The planner discards unsupported components and may add a central body. It retries an invalid design once if time permits, then asks for clarification. A valid layout can still resemble the requested object only loosely. The existing catalog and familiar toy patterns remain available offline.
+The model may omit details or misidentify parts. These are stylized previews. The checks use nominal part boxes and exclude decorative details. Unrecognized part names become generic pieces with their generated dimensions intact. The designer can retry an invalid layout once if time and budget allow. A valid layout can still resemble the requested object only loosely. The existing catalog and familiar toy patterns remain available offline.
 
 ### Hybrid demo limits
 
-Both channels use the same [wish handler](lib/santa.js). Catalog gifts and familiar silhouettes keep their existing paths. For new designs the server removes common contact patterns, limits wish text to 220 characters and sends it with approved component labels to the Gateway. The shared scene only receives validated labels and numeric layout data. Avoid personal details.
+Both channels use the same [wish handler](lib/santa.js). In production, every gift request goes to the designer first, even if it mentions a catalog item. The server strips common contact patterns and limits the brief to 220 characters. The shared scene receives only validated labels and bounded geometry. Avoid personal details.
 
-The Gateway path requires production Vercel OIDC and private Blob access. Previews, missing credentials, a failed reservation, invalid geometry, rate limits and outages fall back to the local planner. The Gateway may also run alone when the Luxor lease has ended. The health flag reports configuration, not remaining credits.
+Gateway calls require production Vercel OIDC, private Blob access and a budget reservation. When a detailed design is unavailable, Qwen on Luxor can propose a **Simplified design** using library parts. Otherwise Santa asks for more detail. Static demos and nonproduction previews retain the local catalog. The Gateway can work independently after the Luxor lease ends.
 
 The demo uses a non-renewing $5 Vercel project budget. A private conditional write reserves one slot before each Gateway call, including repairs and failed requests. A single counter covers both channels and deployments. The 980-call allowance reserves $0.005 per attempt, leaving $0.10 headroom at the tested prices. Reservations do not reset or refund. Keep the counter in place and recheck pricing before changing models. The existing Luxor lease and normal Blob operations are separate from Gateway credits.
 
@@ -32,19 +32,19 @@ Try **a purple dragon with a gold crown** and then **a blue rocket with red fins
 
 ![Santa reviewing a six-part purple dragon on the wish desk](docs/dragon.png)
 
-Qwen chooses a [validated blueprint](lib/blueprints.js) with a body, proportions, material, colors and attachments. The [3D builder](src/terminal/custom.js) combines primitives into separately weighed parts. [Rust](src/terminal/bridge/src/lib.rs) calculates target grams from part volume and simulated material density. MuJoCo measures the pieces before the gift can leave the bench.
+In Version 7, Qwen chose a [validated blueprint](lib/blueprints.js) with a body, proportions, material, colors and attachments. The [3D builder](src/terminal/custom.js) combines primitives into separately weighed parts. [Rust](src/terminal/bridge/src/lib.rs) calculates target grams from part volume and simulated material density. MuJoCo measures the pieces before the gift can leave the bench.
 
-Each browser holds up to 64 distinct custom designs per voyage. When Luxor is offline, familiar subjects like dragons, castles and rockets still work from local patterns. Only live model responses show the Luxor timing badge.
+Each browser holds up to 64 distinct custom designs per voyage. In the static demo, familiar subjects like dragons, castles and rockets still work from local patterns. Only live model responses show the Luxor timing badge.
 
 ## Try it in a minute
 
 | | What to do | What to look for |
 | --- | --- | --- |
 | 1 | Open the [demo](https://santa-simulator.vercel.app/) and select **Try online**. No login or phone required. | Santa’s wish desk opens over the 3D workshop. |
-| 2 | Enter `Maya` as the nickname and `Wireless music for my ears` as the wish. Select **Ask Santa**. | Santa checks his phone. Luxor-hosted Qwen infers headphones and the elves queue **AirPlanks Max**. The desk shows model latency and your order ID. |
+| 2 | Enter `Maya` and wish for `fluffy purple slippers`. Select **Ask Santa**. | Check the generated title, materials and provider. Open **Inspect parts & connections** to see the layout. |
 | 3 | Select **Run to my build**. At the bench, open **Order screen**. | Watch parts get weighed and assembled. Reopen your wish to follow the gift through wrapping and loading. |
 
-**If the model is offline**, try `PS5` or `headphones`. All eleven recipes work with the built-in catalog. The browser demo sends no texts and awards no referral credit.
+**In the offline demo**, try `PS5` or `headphones`. The browser sends no texts and awards no referral credit.
 
 ![Santa checks his phone as Maya’s wish becomes an AirPlanks Max work order. The live desk shows Luxor, Qwen2.5 1.5B and a 730 ms response.](docs/wish-to-workshop.png)
 
@@ -78,17 +78,17 @@ The [Linq webhook](api/linq.js) verifies the signature, destination and message 
 
 The Luxor Sandbox SDK starts an isolated Linux VM with 4 vCPUs and 8 GiB of memory. The launcher downloads Qwen2.5 1.5B Instruct weights and runs an authenticated llama.cpp server. Both the web and iMessage handlers call that same server. Keeping the weights in memory lets Santa answer successive wishes without loading the model for every request.
 
-Try `Wireless music for my ears` to see why the model matters. The phrase contains none of the [headphone keywords](lib/wishes.js). Qwen picks a catalog label, the server validates it, and Rust reserves the recipe. For an exact match like `PS5`, the recipe is already known and Qwen writes the elf update using just the product label.
+Try `sneakers with wings`. Inspect the generated layout for wings and see how the model placed them. Luxor can add a short elf update about an approved part.
 
 Run this from a terminal to check inference independently of the 3D scene.
 
 ```sh
 curl -sS https://santa-simulator.vercel.app/api/brain \
   -H 'Content-Type: application/json' \
-  -d '{"message":"Wireless music for my ears"}'
+  -d '{"message":"sneakers with wings"}'
 ```
 
-Look for `kind: 7`, **AirPlanks Max**, and an `inference` object with the provider, model and elapsed milliseconds. The screenshot shows a single live request. Timing varies. The initial Luxor pass has a 4.5-second deadline. Hybrid designs have up to 9 seconds for planning and 1.4 seconds for narration. The judging sandbox is scheduled to stop on **December 23, 2026 at 23:23 UTC**. After that, catalog matching and clarification remain available.
+Look for `blueprint.layout` and an `inference` object with the provider, model and elapsed milliseconds. Planning gets 5.9 seconds. Luxor gets up to 1.4 seconds for narration or 3.2 seconds for a simplified design. The judging sandbox is scheduled to stop on **December 23, 2026 at 23:23 UTC**.
 
 ### Inside the workshop
 

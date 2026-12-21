@@ -2207,7 +2207,7 @@ const registered = new Map();
 function register(plan, heading) {
   if (!valid(plan)) return -2;
   const title = plan.type === 'assembly' && typeof heading === 'string' &&
-    /^[A-Za-z]{2,20}( [A-Za-z]{2,20}){0,3}$/.test(heading) ? heading : '';
+    /^[A-Za-z][A-Za-z0-9]{1,19}( [A-Za-z0-9]{1,20}){0,3}$/.test(heading) ? heading : '';
   const key = JSON.stringify([plan,title]);
   if (registered.has(key)) return registered.get(key);
   const model = buildToy(plan);
