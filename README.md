@@ -1,8 +1,18 @@
 # Santa Simulator · Polar Freight
 
-**[Open the live workshop](https://santa-simulator.vercel.app/) · Text `START` to +1 (629) 316-4038 · [View the test run](https://github.com/isayahc/Santa-Simulator/actions/runs/50695888708)**
+**[Open the live workshop](https://santa-simulator.vercel.app/) · Text `START` to +1 (629) 316-4038 · [View the test run](https://github.com/isayahc/Santa-Simulator/actions/workflows/ci.yml)**
 
 Ask Santa for a PS5 and the elves build a **PlayStationary 5**. The pause screen is permanent. Every accepted wish reserves a real spot on the simulated production line. Follow your toy from raw materials to the workbench, then find it on Santa’s sleigh.
+
+## Version 7 · Design a toy
+
+Try **a purple dragon with a gold crown** and then **a blue rocket with red fins**. Compare the silhouettes, part counts and target weights. In iMessage, send `Maya: a purple dragon with a gold crown` while the workshop is open. Santa texts back the design and a receipt. The matching 3D toy appears in the workshop.
+
+![Santa reviewing a six-part purple dragon on the wish desk](docs/dragon.png)
+
+Qwen chooses a [validated blueprint](lib/blueprints.js) with a body, proportions, material, colors and attachments. The [3D builder](src/terminal/custom.js) combines primitives into separately weighed parts. [Rust](src/terminal/bridge/src/lib.rs) calculates target grams from part volume and simulated material density. MuJoCo measures the pieces before the gift can leave the bench.
+
+Unusual wishes use a limited set of shapes and may come out as stylized sculptures. Each browser holds up to 64 distinct custom designs per voyage. When Luxor is offline, familiar subjects like dragons, castles and rockets still work from local patterns. Only live model responses show the Luxor timing badge.
 
 ## Try it in a minute
 
@@ -56,7 +66,7 @@ curl -sS https://santa-simulator.vercel.app/api/brain \
   -d '{"message":"Wireless music for my ears"}'
 ```
 
-Look for `kind: 7`, **AirPlanks Max**, and an `inference` object with the provider, model and elapsed milliseconds. The screenshot shows a single live request. Timing varies. The inference deadline is 2.8 seconds. The judging sandbox is scheduled to stop on **December 23, 2026 at 23:23 UTC**. After that, catalog matching and clarification remain available.
+Look for `kind: 7`, **AirPlanks Max**, and an `inference` object with the provider, model and elapsed milliseconds. The screenshot shows a single live request. Timing varies. The inference deadline is 4.5 seconds. The judging sandbox is scheduled to stop on **December 23, 2026 at 23:23 UTC**. After that, catalog matching and clarification remain available.
 
 ### Inside the workshop
 
@@ -66,12 +76,12 @@ Two builder reviews shaped the game. One reviewer found the event log hard to fo
 
 ## Verification
 
-The [Version 6 CI run](https://github.com/isayahc/Santa-Simulator/actions/runs/50695888708) passed the production build and the following checks.
+See the [latest CI results](https://github.com/isayahc/Santa-Simulator/actions) for the production build and these checks.
 
 | Evidence | What it verifies |
 | --- | --- |
 | [Signed webhook tests](tests/linq.test.js) | Signature rejection, retries, privacy, model fallback, referral eligibility and concurrent claims |
-| [Phone and workshop test](scripts/phone-smoke.mjs) | Santa’s phone gesture, all eleven recipes weighed and loaded, the prefilled invite and badge collection |
+| [Phone and workshop test](scripts/phone-smoke.mjs) | Santa’s phone gesture, eleven classic recipes and two custom designs weighed and loaded, the prefilled invite and badge collection |
 | [Terminal test](scripts/terminal-smoke.mjs) | Pallet forces, inspection holds, log filters, mobile layout and the goal celebration |
 
 The automated tests use synthetic messages and simulated outbound delivery. The live iMessage flow above is the carrier test. CI also uploads browser screenshots as `santa-browser-evidence`.
@@ -106,7 +116,7 @@ Keep credentials server-side. Redeploy after changing Vercel environment variabl
 - **Linq** — Set `LINQ_PHONE_NUMBER` in E.164 format and `LINQ_WEBHOOK_SECRET` from the Linq subscription. Subscribe that line to `message.received` using webhook version `2026-02-03` at `https://santa-simulator.vercel.app/api/linq`. Set `LINQ_API_KEY` and `LINQ_AUTO_REPLY=true` for direct replies. Only the service number belongs in the public text button.
 - **Signals** — Browsers poll every two seconds for up to 32 anonymous signals from the last minute. The desk refreshes the five-turn mirror every four seconds. Both use regional cache and can miss concurrent or expired events.
 - **Rewards** — Connect a private Blob store via `BLOB_READ_WRITE_TOKEN` or `BLOB_STORE_ID` and set a stable random `SANTA_REFERRAL_KEY`. Rotation changes player codes and invalidates old collection links. The store holds pseudonymous codes, hashed event identifiers, referral associations and claims. A code sent with START is cached for up to 30 minutes. Include it in the first wish for reliable attribution.
-- **Luxor** — Use a workspace key with the operator launcher. Calling `launch()` starts a billed 20-minute trial. After verification, `activate(lease)` extends that same session to 72 hours total. Save `JSON.stringify(lease.config)` directly as the sensitive `SANTA_LUXOR` variable. Never log it. Call `lease.session.release()` to detach or `await lease.session.close()` to stop compute. No browser request, webhook or build renews the VM. For unmatched wishes, the server removes common contact patterns and sends up to 220 characters to the model.
+- **Luxor** — Use a workspace key with the operator launcher. Calling `launch()` starts a billed 20-minute trial. After verification, `activate(lease)` extends that same session to 72 hours total. Save `JSON.stringify(lease.config)` directly as the sensitive `SANTA_LUXOR` variable. Never log it. Call `lease.session.release()` to detach or `await lease.session.close()` to stop compute. No browser request, webhook or build renews the VM. For unmatched wishes and custom designs, the server removes common contact patterns and sends up to 220 characters to the model.
 - **Merry Shipmas** — `MS_PROJECT_ID` enables the web counter. `MS_INGEST_KEY` signs sender identifiers for Linq counting. Only the project, channel and a truncated HMAC identifier go to the counter. Check the live health flags before relying on counts.
 
 </details>

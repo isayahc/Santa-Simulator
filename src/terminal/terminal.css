@@ -895,6 +895,7 @@ body:has(#message:not([hidden])) #fps { visibility: hidden; }
 .wishProduct { background: #143953; border-radius: 12px; padding: 8px; }
 #wishImage { width: 82px; height: 70px; }
 #wishProduct { display: block; margin: 3px 0; font-size: 16px; }
+#planStats:not([hidden]) { display: block; font-size: 11px; color: #ffe09c; margin: 3px 0; }
 #wishLabel { text-transform: uppercase; font-size: 9px; letter-spacing: 1px; }
 #wishStatus { font-size: 12px; color: #95eed0; }
 #wishWatch { width: 100%; background: #92eac9; color: #092c30; margin: 9px 0 0; }

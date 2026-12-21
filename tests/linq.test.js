@@ -291,3 +291,52 @@ test('private nicknames, one first-wish referral and one mystery build per frien
   for (const value of ['Maya','Ren',a,b,c,code,token]) assert.ok(!visible.includes(value));
   assert.doesNotMatch(JSON.stringify([...rows]), /Maya|Ren|1202555|PS5/);
 });
+
+test('Web and signed texts share validated designs without publishing prompts', async t => {
+  const { answerWish } = await import('../lib/santa.js');
+  const { design, valid } = await import('../lib/blueprints.js');
+  const { buildToy } = await import('../src/terminal/custom.js');
+  const offline = await answerWish('a golden castle');
+  assert.equal(offline.blueprint.color, 'gold');
+  assert.equal(offline.inference, undefined);
+  for (const toy of ['dragon','unicorn','rabbit','bear','bird','fish','castle','rocket','pizza','rover','tower','sculpture','dinosaur']) {
+    const model = buildToy(design(toy));
+    assert.ok(model.children.length >= 3 && model.children.length <= 8);
+    assert.ok(model.children.every(p => p.userData.cc > 0));
+  }
+  process.env.SANTA_LUXOR = JSON.stringify({url:'https://model.example',token:'fake',until:Date.now()+60000});
+  t.after(()=>{delete process.env.SANTA_LUXOR;});
+  let content = 'dragon blue orange pine ball wide wings crown';
+  const calls = [], sent = [];
+  process.env.LINQ_AUTO_REPLY = 'true';
+  process.env.LINQ_API_KEY = 'test-only';
+  const api = await import('../api/linq.js?blueprint');
+  t.mock.method(globalThis,'fetch',async (url,opts)=>{
+    if(new URL(url).hostname==='api.linqapp.com'){
+      sent.push(JSON.parse(opts.body).message.parts[0].value);
+      return new Response(null,{status:200});
+    }
+    calls.push(opts.body);
+    return Response.json({choices:[{message:{content:JSON.parse(opts.body).grammar ? content : 'unknown'}}]});
+  });
+  const web = await answerWish('purple dragon');
+  assert.equal(web.kind,11);
+  assert.ok(valid(web.blueprint));
+  assert.equal(web.blueprint.color,'purple');
+  assert.equal(web.blueprint.top,'crown');
+  assert.equal(web.inference.provider,'Luxor');
+  const event = deliver({text:'Maya: purple dragon'});
+  assert.equal((await api.POST(event.clone())).status,200);
+  assert.equal((await api.POST(event)).status,204);
+  assert.equal(sent.length,1);
+  assert.match(sent[0],/Purple Dragon.*Wish [A-F0-9]{6}/);
+  const pulse = (await (await api.GET()).json()).pulse;
+  assert.deepEqual(pulse.blueprint,web.blueprint);
+  assert.doesNotMatch(JSON.stringify([calls,pulse]), /Maya|1202555/);
+  content = 'sculpture pink white wire barrel wide pods star';
+  const novel = await answerWish('a moon machine');
+  assert.equal(novel.blueprint.sides,'pods');
+  content = '<script>bad</script>';
+  assert.equal((await answerWish('a moon machine')).kind,-2);
+  assert.deepEqual(await answerWish('a golden castle'),offline);
+});

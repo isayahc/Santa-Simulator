@@ -7,7 +7,7 @@ export function GET() {
   return Response.json(
     {
       ok: true,
-      version: 6,
+      version: 7,
       rewardsConfigured: rewardsReady(),
       inferenceConfigured: !!inferenceConfig(),
       webhookConfigured: !!verifier,

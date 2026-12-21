@@ -151,7 +151,8 @@ export async function handleMessage(request, store) {
       return status(503);
     }
   }
-  const { kind } = answer;
+  const { kind, blueprint } = answer;
+  const signalData = { kind, ...(blueprint && { blueprint }) };
 
   // Never store the message, sender or chat. Retries share one anonymous gesture.
   const at = previous?.at ?? Date.now();
@@ -160,11 +161,11 @@ export async function handleMessage(request, store) {
     const recent = ((await cache.get(signal)) ?? []).filter(
       (item) => at - item.at < 60000 && item.id !== id,
     );
-    await cache.set(signal, [...recent.slice(-31), { id, at, kind }], { ttl: 60 });
+    await cache.set(signal, [...recent.slice(-31), { id, at, ...signalData }], { ttl: 60 });
     if (data.chat.is_group === false) waitUntil(countSender(data.sender_handle?.handle));
   }
   if (!previous) await cache.set(seenKey, { at, done: false, answer }, { ttl: 3900 });
-  const turn = { id, at, kind, start: /^start$/i.test(parsed.wish), sent: false };
+  const turn = { id, at, ...signalData, start: /^start$/i.test(parsed.wish), sent: false };
   if (direct) {
     try {
       const hello = parsed.name && !command ? 'Ho ho ho, ' + parsed.name + '! ' : '';

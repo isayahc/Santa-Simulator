@@ -1,4 +1,6 @@
-import { catalog, reply } from '../../lib/wishes.js';
+import { CUSTOM, valid, product } from '../../lib/blueprints.js';
+import { buildToy } from './custom.js';
+import { catalog as originals, reply } from '../../lib/wishes.js';
 import { createDispatch } from './dispatch.js';
 import { phoneRig, listenForTexts } from './phone.js';
 import { buildBay, buildSupports, buildLift, poseLift, updateShutter, intakePose } from './dock.js';
@@ -1043,7 +1045,7 @@ message.onclick = () => {
   previousView = null;
   follow(santaItem);
 };
-function receiveText(kind, receipt) {
+function receiveText(kind, receipt, blueprint) {
   phoneStart = performance.now();
   message.hidden = false;
   // Only cut away from an unattended overview. Leave inspections and panels open.
@@ -1059,7 +1061,7 @@ function receiveText(kind, receipt) {
     follow(santaItem);
   }
   $('wishSanta').hidden = focus === santaItem;
-  acceptWish(kind, receipt);
+  acceptWish(kind === CUSTOM ? register(blueprint) : kind, receipt);
 }
 function updatePhone(now) {
   if (phoneStart === null) return;
@@ -2179,6 +2181,30 @@ const workshopFloor = group(Y),
   colorsWrap = [0xb62040, 0x237868, 0x3264ae, 0xcd5931],
   ribbon = [gold, cream, 0xfac2be, 0x8ae7cb];
 const toyNames = ['Wooden locomotive', 'Stunt plane', 'Little rover', 'Clockwork robot'];
+const catalog = [...originals];
+const registered = new Map();
+function register(plan) {
+  if (!valid(plan)) return -2;
+  const key = JSON.stringify(plan);
+  if (registered.has(key)) return registered.get(key);
+  const model = buildToy(plan);
+  const pieces = model.children.map(node => node.userData);
+  const k = F.blueprint(...pieces.map(({stock,cc}) =>
+    ['pine','felt','wire'].indexOf(stock)*1000 + Math.min(999,Math.max(1,Math.round(cc)))));
+  if (!k) return -2;
+  registered.set(key,k);
+  catalog[k] = product(plan);
+  recipes[k] = pieces.map(({name},i) => [name,F.spec(k,i,0),F.spec(k,i,1)]);
+  photograph(k,model);
+  parts[k] = model.clone();
+  parts[k].position.y = 1.26;
+  toyBench.add(parts[k]);
+  toyKinds[k] = model;
+  movingToy.add(model);
+  parcels[k] = wrapped(movingToy,0,0,0,k);
+  parts[k].visible = model.visible = parcels[k].visible = false;
+  return k;
+}
 const wishOrders = new Map();
 function toyName(n) {
   const k = F.toy_kind(n);
@@ -2207,9 +2233,14 @@ function showWish(n, kind) {
   const item = catalog[kind];
   $('wishResult').hidden = !n;
   $('wishAnswer').textContent =
-    n || !item ? reply(kind) : 'The bench queue is full. Try again after a gift ships.';
+    n || !item ? (item?.answer || reply(kind)) : 'The bench queue is full. Try again after a gift ships.';
   if (n) {
     $('wishProduct').textContent = item.name;
+    $('planStats').hidden = kind < CUSTOM;
+    if (kind >= CUSTOM) {
+      const grams = recipes[kind].reduce((sum,[,q,g]) => sum + q*g,0);
+      $('planStats').textContent = recipes[kind].length + ' parts · ' + grams + ' g';
+    }
     const code = wishOrders.get(n).code;
     $('wishLabel').textContent = (code ? 'Wish ' + code : item.request) + '  /  ' + wishId(n);
     $('wishImage').getContext('2d').drawImage(photos[kind], 0, 0, 164, 140);
@@ -3291,7 +3322,7 @@ screenMap.anisotropy = 1;
 let ticket = null,
   screenKey = '',
   monitor;
-function installMonitor() {
+function photograph(first, custom) {
   // Reuse the actual toy meshes and the existing WebGL context for the order pictures.
   const scene = new T.Scene(),
     cam = new T.OrthographicCamera(-1.64, 1.64, 1.4, -1.4, 0.1, 50);
@@ -3305,8 +3336,9 @@ function installMonitor() {
     ratio = R.getPixelRatio();
   R.setPixelRatio(1);
   R.setSize(492, 420, false);
-  for (let k = 0; k < labels.length; k++) {
-    const mesh = toy(scene, k);
+  for (let k = first; k < (custom ? first + 1 : labels.length); k++) {
+    const mesh = custom ? custom.clone() : toy(scene, k);
+    if (custom) scene.add(mesh);
     mesh.position.sub(new T.Box3().setFromObject(mesh).getCenter(new V()));
     R.render(scene, cam);
     const photo = document.createElement('canvas');
@@ -3318,6 +3350,9 @@ function installMonitor() {
   }
   R.setPixelRatio(ratio);
   R.setSize(old.x, old.y);
+}
+function installMonitor() {
+  photograph(0);
   monitor = mark(group(Y, -6.3, 6.35, -34.6), 'Order screen', 'monitor');
   for (let s of [-1, 1]) {
     box(monitor, ink, 4.42 * s, -3.14, 0, 0.25, 6.3, 0.36);
@@ -3600,7 +3635,7 @@ async function init() {
   sync();
   render();
   document.addEventListener('browser-wish', ({ detail }) => {
-    receiveText(detail.kind);
+    receiveText(detail.kind, null, detail.blueprint);
     if (!catalog[detail.kind] || activeWish) $('wishAnswer').textContent = detail.reply;
   });
   $('loading').remove();

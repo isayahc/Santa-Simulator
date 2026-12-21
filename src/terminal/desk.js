@@ -1,3 +1,4 @@
+import { CUSTOM, design, product } from '../../lib/blueprints.js';
 import { classify, reply } from '../../lib/wishes.js';
 import { parseWish, badges } from '../../lib/wish-text.js';
 
@@ -21,7 +22,7 @@ async function updateFeed() {
     if (!response.ok) throw Error();
     const { turns } = await response.json();
     status.textContent = turns.length
-      ? 'Catalog summaries only. Names and messages hidden.'
+      ? 'Toy summaries only. Names and messages hidden.'
       : 'No texts yet. Send START to Santa.';
     const snapshot = JSON.stringify(turns);
     if (snapshot === lastFeed) return;
@@ -150,6 +151,8 @@ async function ask(message) {
       response.status === 405 ||
       !response.headers.get('content-type')?.includes('application/json'))
   ) {
+    const blueprint = design(message);
+    if (blueprint) return { kind: CUSTOM, blueprint, reply: product(blueprint).answer };
     const kind = classify(message);
     return { kind, reply: reply(kind) };
   }

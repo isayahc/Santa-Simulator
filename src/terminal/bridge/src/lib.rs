@@ -57,7 +57,7 @@ const BOM: [&[(usize, usize)]; 11] = [
 ];
 #[no_mangle]
 pub extern "C" fn spec(k: usize, row: usize, grams: bool) -> usize {
-    let (q, g) = BOM[k][row];
+    let (q, g) = Y.with(|v| v.borrow().bill(k)[row]);
     if grams {
         g
     } else {
@@ -73,11 +73,11 @@ struct Bench {
     last: u64,
 }
 impl Bench {
-    fn count(k: usize) -> usize {
-        BOM[k].iter().map(|p| p.0).sum()
+    fn count(bill: &[(usize, usize)]) -> usize {
+        bill.iter().map(|p| p.0).sum()
     }
-    fn ready(&self, k: usize) -> bool {
-        self.placed == Self::count(k)
+    fn ready(&self, bill: &[(usize, usize)]) -> bool {
+        self.placed == Self::count(bill)
     }
 }
 // One sample per physics tick. Only a released part can pass either check.
@@ -101,7 +101,7 @@ pub extern "C" fn bench_sample(
             return false;
         }
         let k = a.recipe(a.kits + 1);
-        let Some(target) = BOM[k]
+        let Some(target) = a.bill(k)
             .iter()
             .flat_map(|(q, g)| std::iter::repeat(*g).take(*q))
             .nth(index)
@@ -163,6 +163,7 @@ pub extern "C" fn weigh_in(n: usize, index: usize) -> f64 {
 }
 
 struct Yard {
+    custom: Vec<Vec<(usize, usize)>>,
     wishes: VecDeque<(usize, usize)>,
     bench: Bench,
     inbound: VecDeque<(u64, usize, Vec<String>)>,
@@ -179,7 +180,7 @@ struct Yard {
     landed: usize,
     serial: usize,
 }
-thread_local! {static Y:RefCell<Yard>=RefCell::new(Yard{wishes:VecDeque::new(),bench:Bench::default(),inbound:Default::default(),batch:vec![],gifts:vec![],loaded:0,freight:Default::default(),ledger:Ledger::new(vec![]).unwrap(),lifts:Default::default(),bins:Default::default(),timers:[0;4],clock:0,kits:0,landed:0,serial:0});}
+thread_local! {static Y:RefCell<Yard>=RefCell::new(Yard{custom:vec![],wishes:VecDeque::new(),bench:Bench::default(),inbound:Default::default(),batch:vec![],gifts:vec![],loaded:0,freight:Default::default(),ledger:Ledger::new(vec![]).unwrap(),lifts:Default::default(),bins:Default::default(),timers:[0;4],clock:0,kits:0,landed:0,serial:0});}
 fn part(k: usize, q: u64) -> Amount {
     Amount {
         material: ["wood", "fiber", "metal"][k % 3].into(),
@@ -192,7 +193,7 @@ fn part(k: usize, q: u64) -> Amount {
 pub extern "C" fn request_toy(kind: usize) -> usize {
     Y.with(|v| {
         let mut a = v.borrow_mut();
-        if kind >= BOM.len() || a.wishes.len() >= 64 {
+        if kind >= BOM.len() + a.custom.len() || a.wishes.len() >= 64 {
             return 0;
         }
         let next = a.kits + 1 + usize::from(a.timers[3] != 0);
@@ -207,7 +208,36 @@ pub extern "C" fn request_toy(kind: usize) -> usize {
 pub extern "C" fn toy_kind(n: usize) -> usize {
     Y.with(|v| v.borrow().recipe(n))
 }
+// Each slot encodes a material and the solid volume in cubic centimetres.
+// Zero pads unused slots. Keep registered recipes immutable for old receipts.
+#[no_mangle]
+pub extern "C" fn blueprint(a: usize, b: usize, c: usize, d: usize, e: usize, f: usize, g: usize, h: usize) -> usize {
+    Y.with(|v| {
+        let mut yard = v.borrow_mut();
+        let mut bill = vec![];
+        for part in [a,b,c,d,e,f,g,h] {
+            if part == 0 { break; }
+            let density = match part / 1000 {
+                0 => 55, // pine
+                1 => 24, // felt
+                2 => 90, // wire frame
+                _ => return 0,
+            };
+            let volume = part % 1000;
+            if volume == 0 { return 0; }
+            bill.push((1, ((volume * density + 50) / 100).clamp(5, 120)));
+        }
+        if bill.len() < 3 || yard.custom.len() >= 64 { return 0; }
+        let kind = BOM.len() + yard.custom.len();
+        yard.custom.push(bill);
+        kind
+    })
+}
+
 impl Yard {
+    fn bill(&self, kind: usize) -> &[(usize, usize)] {
+        if kind < BOM.len() { BOM[kind] } else { &self.custom[kind - BOM.len()] }
+    }
     fn recipe(&self, n: usize) -> usize {
         let index = n.saturating_sub(1);
         if let Some(gift) = self.gifts.get(index) {
@@ -325,7 +355,7 @@ impl Yard {
                     }
                 }
             }
-            if self.timers[3] == 1200 && self.bench.ready(self.recipe(self.kits + 1)) {
+            if self.timers[3] == 1200 && self.bench.ready(self.bill(self.recipe(self.kits + 1))) {
                 let kind = self.recipe(self.kits + 1);
                 if self
                     .wishes

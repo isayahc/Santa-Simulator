@@ -51,7 +51,7 @@ export function listenForTexts(receive) {
           if (!item.id || seen.has(item.id)) continue;
           seen.add(item.id);
           if (seen.size > 128) seen.delete(seen.values().next().value);
-          receive(item.kind ?? -1, item.id);
+          receive(item.kind ?? -1, item.id, item.blueprint);
         }
       } catch {
         setTimeout(poll, 10000);

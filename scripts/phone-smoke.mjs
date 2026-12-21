@@ -43,7 +43,7 @@ const server = await createServer({
           `
         // Exercise real receipt, MuJoCo and wrapping checks without waiting on wall time.
         import { classify } from '../../lib/wishes.js';
-        window.verifyWishes = () => {
+        window.verifyWishes = (custom = false) => {
           paused = true;
           function until(done) {
             for (let step = 0; step < 500000 && !done(); step++) {
@@ -52,6 +52,12 @@ const server = await createServer({
             }
             if (!done()) throw Error('Wish production stalled');
             sync();
+          }
+          if(custom) {
+            const last = Math.max(...wishOrders.keys());
+            until(() => F.read(17) >= last);
+            return gifts.filter(g => g.k >= 11).map(g => [g.toy,F.gift(g.n,4),
+              recipes[g.k].every(([,q,grams],i)=>q===1 && Math.abs(F.weigh_in(g.n,i)-grams)<grams*.05)]);
           }
           until(() => bench?.n === 1);
           for (const text of ['PS5','Jordans','AirPods','a mansion','MacBook','Rolex','train','private jet','Lamborghini','robot']) {
@@ -164,6 +170,20 @@ try {
   await page.locator('#wishText').press('Enter');
   await page.locator('#wishAnswer').filter({ hasText: 'PlayStationary 5' }).waitFor();
   assert.deepEqual(trials, ['START', 'PS5']);
+  await page.fill('#wishText','purple dragon');
+  await page.press('#wishText','Enter');
+  await page.locator('#wishProduct').filter({hasText:'Purple Dragon'}).waitFor();
+  assert.match(await page.innerText('#planStats'), /6 parts .* g/);
+  await page.screenshot({path:'test-results/dragon.png'});
+  const next = randomUUID(), now = new Date();
+  const incoming = body.replace(event,next).replace('Private test. I want an iPhone','Maya: golden castle');
+  const signed = new Webhook(process.env.LINQ_WEBHOOK_SECRET).sign(next,now,incoming);
+  assert.equal((await POST(new Request(home+'api/linq',{method:'POST',body:incoming,headers:{
+    'webhook-id':next,'webhook-timestamp':String(Math.floor(now.getTime()/1000)),'webhook-signature':signed,
+  }}))).status,200);
+  await page.locator('#wishProduct').filter({hasText:'Gold Castle'}).waitFor();
+  assert.deepEqual(await page.evaluate(()=>window.verifyWishes(true)),
+    [['Purple Dragon',2,true],['Gold Castle',2,true]]);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(home + '#invite=AB1234CD56');
   await page.locator('#invitation').waitFor();
@@ -184,9 +204,9 @@ try {
   assert.equal(await page.locator('#elfAlbum strong').innerText(), 'Peppermint Scout');
   await page.screenshot({ path: 'test-results/album.png' });
   await page.locator('#turns li').filter({ hasText: 'smartphone' }).waitFor();
-  assert.equal(await page.locator('#turns li').count(), 1);
+  assert.equal(await page.locator('#turns li').count(), 2);
   assert.deepEqual(errors, []);
-  console.log('Signed wish reached the manifest. All 11 recipes weighed and loaded.');
+  console.log('Signed wish reached the manifest. 11 standard and 2 custom recipes weighed and loaded.');
 } finally {
   await browser?.close();
   await server.close();
