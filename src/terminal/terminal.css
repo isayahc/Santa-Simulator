@@ -612,6 +612,10 @@ aside {
   nav {
     top: 74px;
   }
+  aside {
+    top: 132px;
+    max-height: calc(100dvh - 210px);
+  }
   #pick {
     top: 130px !important;
   }
