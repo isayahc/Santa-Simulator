@@ -8,11 +8,31 @@ const input = $('wishText');
 const form = $('wishForm');
 const submit = form.querySelector('button');
 const status = $('feedStatus');
+const line = $('textStart').dataset.line;
+// Desktop-mode iPads can also identify as MacIntel.
+const platform = navigator.userAgentData?.platform || navigator.platform;
+const isMac = /^(macOS|MacIntel)$/i.test(platform) &&
+  !navigator.userAgentData?.mobile && (navigator.maxTouchPoints ?? 0) < 2 &&
+  !/iPhone|iPad|iPod|Android|Mobile/i.test(navigator.userAgent);
+
+if (line && isMac) {
+  const link = document.createElement('a');
+  link.id = 'textStart';
+  link.textContent = 'Text START';
+  link.title = 'Open Messages on Mac';
+  $('textStart').replaceWith(link);
+}
+$('textStart').hidden = !line;
+
+function messagesLink(body) {
+  return 'sms:' + line + '&body=' + encodeURIComponent(body);
+}
+
 let lastFeed = '';
 let fetching = false;
 
 async function updateFeed() {
-  if (fetching || document.hidden || card.hidden || $('textStart').hidden) return;
+  if (fetching || document.hidden || card.hidden || !line) return;
   fetching = true;
   try {
     const response = await fetch('./api/turns', {
@@ -48,7 +68,7 @@ async function updateFeed() {
   }
 }
 
-$('liveTexts').hidden = $('textStart').hidden;
+$('liveTexts').hidden = !line;
 new MutationObserver(updateFeed).observe(card, { attributes: true, attributeFilter: ['hidden'] });
 setInterval(updateFeed, 4000);
 
@@ -61,7 +81,6 @@ $('wishButton').onclick = () => showDesk(card.hidden);
 $('wishClose').onclick = () => showDesk(false);
 
 const nick = $('nickname');
-const line = $('textStart').getAttribute('href')?.match(/^sms:(\+\d+)/)?.[1];
 let invite = '', lastWish = '';
 function compose() {
   const parsed = parseWish(input.value || lastWish);
@@ -70,8 +89,8 @@ function compose() {
   const body = (parsed.wish && !/^start$/i.test(parsed.wish)
     ? (name ? name + ': ' : '') + parsed.wish : 'START') + (tag ? ' #' + tag : '');
   if (line) {
-    $('textWish').href = 'sms:' + line + '?&body=' + encodeURIComponent(body);
-    $('textWish').textContent = 'Text ' + line;
+    if (isMac) $('textWish').href = messagesLink(body);
+    $('textWish').textContent = isMac ? 'Text ' + line : line;
     $('manualWish').textContent = body;
     $('copyWish').textContent = 'Copy text';
   }
@@ -99,9 +118,8 @@ async function openCard() {
   $('invitation').hidden = !invite;
   $('elfGame').hidden = !line;
   $('elfAlbum').hidden = true;
-  $('textStart').hidden = !line;
-  if (line) {
-    $('textStart').href = 'sms:' + line + '?&body=START' + (invite ? '%20%23' + invite : '');
+  if (line && isMac) {
+    $('textStart').href = messagesLink(invite ? 'START #' + invite : 'START');
     $('santaInvite').href = $('textStart').href;
     $('santaNumber').textContent = line.replace(/^\+1(\d{3})(\d{3})(\d{4})$/, '+1 ($1) $2-$3');
   }
@@ -152,7 +170,7 @@ async function ask(message) {
   });
   // GitHub Pages and Vite can run the workshop without server functions.
   if (
-    $('textStart').hidden &&
+    !line &&
     (response.status === 404 ||
       response.status === 405 ||
       !response.headers.get('content-type')?.includes('application/json'))
