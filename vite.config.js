@@ -10,10 +10,7 @@ export default defineConfig({
         const id = projectId();
         return {
           html: line
-            ? html.replace(
-                'id="textStart" hidden',
-                'id="textStart" href="sms:' + line + '?&amp;body=START"',
-              )
+            ? html.replace('id="textStart"', 'id="textStart" data-line="' + line + '"')
             : html,
           tags: id
             ? [

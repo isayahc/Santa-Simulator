@@ -959,7 +959,8 @@ body:has(#message:not([hidden])) #fps { visibility: hidden; }
 #invitation { color: #dbfff5; }
 #elfGame small, #elfAlbum small { color: #ffda86; margin-bottom: 5px; }
 #elfGame p { margin: 5px 0 10px; }
-#textWish { display: inline-block; padding: 8px; border-radius: 9px; background: #91f4d4; color: #102638; font-weight: bold; text-decoration: none; }
+#textWish[href] { display: inline-block; padding: 8px; border-radius: 9px; background: #91f4d4; color: #102638; font-weight: bold; text-decoration: none; }
+#textWish:not([href]) { user-select: all; font-weight: bold; }
 #copyWish { padding: 8px; }
 #manualWish { margin-top: 8px; color: #c7dfeb; overflow-wrap: anywhere; user-select: all; }
 .elfGrid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; margin-top: 8px; }
@@ -996,7 +997,8 @@ body:has(#wishCard:not([hidden])) #message { display: none; }
   text-decoration: none;
   font: bold 13px system-ui;
 }
-#textStart:hover { background: #c6ffed; }
+#textStart[href]:hover { background: #c6ffed; }
+#textStart:disabled { background: #ffffff12; color: #bbceda; cursor: not-allowed; }
 #wishCard { width: min(348px, calc(100vw - 20px)); overscroll-behavior: contain; }
 #tryLine, #feedStatus { font-size: 12px; color: #b7d0de; }
 #tryStart { padding: 7px 3px; font-size: 12px; color: #91f4d4; }
@@ -1010,11 +1012,8 @@ body:has(#wishCard:not([hidden])) #loading { display: none; }
   nav { gap: 1px; }
   nav button, #textStart { padding: 10px 7px; font-size: 12px; }
 }
-@media (max-width: 520px) {
+@media (max-width: 560px) {
   #fps { top: 118px; }
-  nav button, #textStart { padding: 10px 5px; font-size: 11px; }
-}
-@media (max-width: 520px) {
   nav {
     display: grid;
     width: calc(100vw - 16px);

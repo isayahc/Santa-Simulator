@@ -130,8 +130,30 @@ dial disc 2 2 1 white wire 2 front 2 0`, trials.at(-1));
     const response = await brain(new Request(home + 'api/brain', { method: 'POST', body }));
     await route.fulfill({ json: await response.json() });
   });
+  // Exercise the desk without starting another 3D simulation for each platform.
+  await page.addInitScript(() => {
+    const platform = new URLSearchParams(location.search).get('platform') || 'MacIntel';
+    Object.defineProperties(navigator, {
+      userAgentData: { value: platform === 'Android' ? { platform, mobile: true } : undefined },
+      platform: { value: platform },
+      maxTouchPoints: { value: location.search.includes('ipad') ? 5 : 0 },
+    });
+  });
+  await page.route('**/src/terminal/main.js*', route =>
+    route.fulfill({ contentType: 'text/javascript', body: '' }));
+  for (const query of ['platform=Win32', 'platform=Linux', 'platform=Android', 'platform=iPhone', 'platform=MacIntel&ipad']) {
+    await page.goto(home + '?' + query + '#invite=AB1234CD56');
+    const start = page.getByRole('button', { name: 'Text START · Mac only' });
+    await start.waitFor();
+    assert.ok(await start.isDisabled());
+    await page.locator('#wishText').fill('a train');
+    assert.equal(await page.locator('#manualWish').innerText(), 'a train #AB1234CD56');
+    assert.ok(await page.locator('#copyWish').isEnabled());
+    assert.equal(await page.locator('#textStart[href], #santaInvite[href], #textWish[href]').count(), 0);
+  }
+  await page.unroute('**/src/terminal/main.js*');
   await page.goto(home);
-  assert.equal(await page.locator('#textStart').getAttribute('href'), 'sms:+12025550123?&body=START');
+  assert.equal(await page.locator('#textStart').getAttribute('href'), 'sms:+12025550123&body=START');
   await page.locator('#loading').waitFor({ state: 'detached' });
   for (const width of [320, 390, 521, 1366]) {
     await page.setViewportSize({ width, height: 844 });
@@ -154,7 +176,7 @@ dial disc 2 2 1 white wire 2 front 2 0`, trials.at(-1));
     assert.equal(await page.locator('nav .on').innerText(), 'Santa');
     const bubble = page.locator('#santaInvite');
     await bubble.waitFor();
-    assert.equal(await bubble.getAttribute('href'), 'sms:+12025550123?&body=START');
+    assert.equal(await bubble.getAttribute('href'), 'sms:+12025550123&body=START');
     assert.match(await bubble.innerText(), /202\) 555-0123/);
     const box = await bubble.boundingBox();
     assert.ok(box.y >= nav.y + nav.height && box.x >= 0 && box.x + box.width <= width);
@@ -287,10 +309,11 @@ dial disc 2 2 1 white wire 2 front 2 0`, trials.at(-1));
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(home + '#invite=AB1234CD56');
   await page.locator('#invitation').waitFor();
+  assert.equal(await page.getAttribute('#textStart', 'href'), 'sms:+12025550123&body=START%20%23AB1234CD56');
   await page.locator('#nickname').fill('Maya');
   await page.locator('#wishText').fill('a train');
   assert.equal(decodeURIComponent(await page.locator('#textWish').getAttribute('href')),
-    'sms:+12025550123?&body=Maya: a train #AB1234CD56');
+    'sms:+12025550123&body=Maya: a train #AB1234CD56');
   await page.screenshot({ path: 'test-results/invitation.png' });
   await page.locator('#wishText').press('Enter');
   await page.locator('#wishAnswer').filter({ hasText: 'Maya!' }).waitFor();
@@ -309,7 +332,7 @@ dial disc 2 2 1 white wire 2 front 2 0`, trials.at(-1));
   await page.locator('#classics button').filter({hasText:'PS5'}).click();
   await page.locator('#wishProduct').filter({hasText:'PlayStationary 5'}).waitFor();
   assert.match(await page.innerText('#wishAnswer'), /pause screen/i);
-  assert.equal(await page.getAttribute('#santaInvite','href'), 'sms:+12025550123?&body=START');
+  assert.equal(await page.getAttribute('#santaInvite','href'), 'sms:+12025550123&body=START');
   assert.deepEqual(errors, []);
   console.log('Signed wish reached the manifest. 11 standard and 4 custom recipes weighed and loaded.');
 } finally {

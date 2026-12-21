@@ -14,7 +14,7 @@ The model may omit details or misidentify parts. These are stylized previews. Th
 
 ### Hybrid demo limits
 
-Both channels use the same [wish handler](lib/santa.js). In production, ordinary wishes go to the designer first, even if they mention a catalog item. For a repeatable demo, select **PS5** under **Santa’s knockoffs** or text `Classic PS5` to get the PlayStationary 5. Try `Classic iPhone`, `Classic Lamborghini` or `Classic AirPods` for the other parody builds. Selecting **Santa** shows a tappable speech bubble with the configured text number. The server strips common contact patterns and limits the brief to 220 characters. The shared scene receives only validated labels and bounded geometry. Avoid personal details.
+Both channels use the same [wish handler](lib/santa.js). In production, ordinary wishes go to the designer first, even if they mention a catalog item. For a repeatable demo, select **PS5** under **Santa’s knockoffs** or text `Classic PS5` to get the PlayStationary 5. Try `Classic iPhone`, `Classic Lamborghini` or `Classic AirPods` for the other parody builds. On a Mac, selecting **Santa** shows a clickable speech bubble with the configured text number. The server strips common contact patterns and limits the brief to 220 characters. The shared scene receives only validated labels and bounded geometry. Avoid personal details.
 
 Gateway calls require production Vercel OIDC, private Blob access and a budget reservation. When a detailed design is unavailable, Qwen on Luxor can propose a **Simplified design** using library parts. Otherwise Santa asks for more detail. Static demos and nonproduction previews retain the local catalog. The Gateway can work independently after the Luxor lease ends.
 
@@ -50,7 +50,7 @@ Each browser holds up to 64 distinct custom designs per voyage. In the static de
 
 ## Play by iMessage
 
-Keep the workshop open and select **Text START**, or send `START` to **+16293164038**. Then text `Maya: PS5`. Look for the **six-character wish receipt** in Santa’s reply and match it to the gift in the workshop. Use a nickname and leave out personal details.
+On a Mac, select **Text START** to open Messages. Check the draft and send `START` to **+16293164038**. On other devices, **Text START** is disabled and labeled **Mac only**. Use **Try online** to play in the browser, or text the number manually. Then text `Maya: PS5`. Look for the **six-character wish receipt** in Santa’s reply and match it to the gift in the workshop. Use a nickname and leave out personal details.
 
 The **invite code** is separate from the wish receipt. It gives players a reason to bring a friend into the workshop.
 
@@ -60,7 +60,7 @@ The **invite code** is separate from the wish receipt. It gives players a reason
 | `REWARDS` | Check unopened gifts and get a link to your latest elf badge collection. |
 | `UNWRAP` | Queue a bonus mystery toy and unlock the next of 11 collectible elf badges. |
 
-To test with two phones, forward the invitation to someone who hasn’t made a wish yet. They open the link, fill in their nickname and wish, and **send the prefilled text**. Their first accepted wish with your code earns you one surprise. Text `UNWRAP` from the original phone. The first badge is **Peppermint Scout**. Self-invites, repeat wishes and duplicate webhook deliveries earn no extra prizes. All prizes are virtual.
+To test with two phones, forward the invitation to someone who hasn’t made a wish yet. They open the link, fill in their nickname and wish, select **Copy text**, and send the copied wish to Santa’s number in Messages. Their first accepted wish with your code earns you one surprise. Text `UNWRAP` from the original phone. The first badge is **Peppermint Scout**. Self-invites, repeat wishes and duplicate webhook deliveries earn no extra prizes. All prizes are virtual.
 
 ## What runs behind a wish
 
