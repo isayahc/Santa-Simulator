@@ -115,6 +115,14 @@ try {
     await page.setViewportSize({ width, height: 844 });
     const nav = await page.locator('nav').boundingBox();
     assert.ok(nav.x >= 0 && nav.x + nav.width <= width, 'Navigation fits ' + width);
+    const controls = await page.locator('nav > :visible').evaluateAll(items =>
+      items.map(item => item.getBoundingClientRect().toJSON()));
+    assert.ok(controls.every(r => r.left >= 0 && r.right <= width), 'Controls fit ' + width);
+    if (width <= 450) {
+      assert.equal(controls[0].top, controls[3].top, 'Santa stays with the camera controls');
+      assert.ok(controls[4].top >= controls[3].bottom, 'Wish actions sit below the cameras');
+      assert.ok(nav.y + nav.height <= (await page.locator('#pick').boundingBox()).y);
+    }
     await page.click('#world');
     await page.click('#santa');
     assert.equal(await page.locator('nav .on').innerText(), 'Santa');
