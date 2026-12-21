@@ -8,7 +8,7 @@ export function GET() {
   return Response.json(
     {
       ok: true,
-      version: 8,
+      version: 9,
       designerConfigured: gatewayReady(),
       rewardsConfigured: rewardsReady(),
       inferenceConfigured: !!inferenceConfig(),

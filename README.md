@@ -4,7 +4,7 @@
 
 Ask Santa for fluffy purple slippers or a telescope. Every accepted wish reserves a real spot on the simulated production line. Follow your toy from raw materials to the workbench, then find it on Santa’s sleigh.
 
-## Version 8 · Design a new miniature
+## Version 9 · Design every wish from the full request
 
 Try `a telescope` or `a vacuum pump`. Select **Inspect parts & connections** and download the JSON blueprint. **Watch R&D** shows the same components coming together. In iMessage, the private reply identifies the object. Public displays use component labels for these prototypes.
 
