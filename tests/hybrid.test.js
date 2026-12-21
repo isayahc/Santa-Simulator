@@ -27,6 +27,16 @@ test('A valid plan drives actual part dimensions, attachment points and colors',
   assert.equal(parseLayout(design,'bicycle'),null);
 });
 
+test('Classic gifts are opt-in and reproducible without inference', async () => {
+  const offline = { ready: () => assert.fail('Classic requests skip the designer') };
+  for (const [label,name] of [['PS5','PlayStationary 5'],['iPhone','iPine Pro Max'],
+      ['Lamborghini','Lambortini'],['AirPods','AirPlanks Max']]) {
+    const result = await answerWish('classic ' + label, offline);
+    assert.ok(result.reply.includes(name));
+    assert.deepEqual(await answerWish(name, offline), result);
+  }
+});
+
 test('Send the full wish to the designer before catalog matches and familiar patterns',async () => {
   const calls=[];
   const service={ready:()=>true,design:async (wish,signal,...hints)=>{

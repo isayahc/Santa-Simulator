@@ -152,8 +152,16 @@ dial disc 2 2 1 white wire 2 front 2 0`, trials.at(-1));
     assert.equal(await page.locator('#pick option:checked').innerText(), 'Elf R&D Lab');
     await page.click('#santa');
     assert.equal(await page.locator('nav .on').innerText(), 'Santa');
+    const bubble = page.locator('#santaInvite');
+    await bubble.waitFor();
+    assert.equal(await bubble.getAttribute('href'), 'sms:+12025550123?&body=START');
+    assert.match(await bubble.innerText(), /202\) 555-0123/);
+    const box = await bubble.boundingBox();
+    assert.ok(box.y >= nav.y + nav.height && box.x >= 0 && box.x + box.width <= width);
+    if (width === 390 || width === 1366) await page.screenshot({path:'test-results/santa-'+width+'.png'});
     assert.equal(await page.locator('#pick option:checked').innerText(), 'Santa Claus');
     await page.click('#shop');
+    assert.ok(await bubble.isHidden());
     assert.equal(await page.locator('nav .on').innerText(), 'Workshop');
     await page.click('#yard');
   }
@@ -298,6 +306,10 @@ dial disc 2 2 1 white wire 2 front 2 0`, trials.at(-1));
   await page.locator('#turns li').filter({ hasText: 'smartphone' }).waitFor();
   await page.locator('#turns li').filter({ hasText: 'Gold Castle' }).waitFor();
   assert.equal(await page.locator('#turns li').count(), 2);
+  await page.locator('#classics button').filter({hasText:'PS5'}).click();
+  await page.locator('#wishProduct').filter({hasText:'PlayStationary 5'}).waitFor();
+  assert.match(await page.innerText('#wishAnswer'), /pause screen/i);
+  assert.equal(await page.getAttribute('#santaInvite','href'), 'sms:+12025550123?&body=START');
   assert.deepEqual(errors, []);
   console.log('Signed wish reached the manifest. 11 standard and 4 custom recipes weighed and loaded.');
 } finally {

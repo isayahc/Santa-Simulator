@@ -337,6 +337,19 @@ function camera() {
   C.right = -C.left;
   C.top = size / 2;
   C.bottom = -C.top;
+  const invite = $('santaInvite');
+  const showInvite = focus?.type === 'santa' && invite.hasAttribute('href') &&
+    $('wishCard').hidden && $('orderCard').hidden && $('panel').hidden;
+  if (invite.hidden === showInvite) invite.hidden = !showInvite;
+  if (showInvite) {
+    // Project the tip of Santa's hat in the centered orthographic view.
+    const hat = (1.74 * focus.obj.scale.y - 2.08) * Math.cos(pitch);
+    const top = innerWidth <= 520 ? 198 : innerWidth <= 780 ? 174 : innerWidth <= 1250 ? 132 : 84;
+    const anchor = Math.max(top + 78, innerHeight * (0.5 - hat / size));
+    C.top = hat + size * anchor / innerHeight;
+    C.bottom = C.top - size;
+    invite.style.top = Math.round(anchor - 12) + 'px';
+  }
   // Leave room below Santa for the wish desk on portrait phones.
   if (focus?.type === 'santa' && innerWidth <= 600 && innerHeight > innerWidth && !$('wishCard').hidden) {
     C.top -= size * 0.13;
