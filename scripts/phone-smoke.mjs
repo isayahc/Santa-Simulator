@@ -1,4 +1,4 @@
-import { planAssembly } from '../lib/assembly.js';
+import { planAssembly, parseLayout } from '../lib/assembly.js';
 import { product, CUSTOM } from '../lib/blueprints.js';
 import { chromium } from 'playwright';
 import { createServer } from 'vite';
@@ -14,6 +14,7 @@ delete process.env.MS_PROJECT_ID;
 delete process.env.LINQ_AUTO_REPLY;
 delete process.env.LINQ_API_KEY;
 delete process.env.SANTA_LUXOR;
+delete process.env.BLOB_READ_WRITE_TOKEN;
 const { GET: turns } = await import('../api/turns.js');
 const { POST: brain } = await import('../api/brain.js');
 const { GET, POST } = await import('../api/linq.js');
@@ -112,6 +113,15 @@ try {
   await page.route('**/api/brain', async (route) => {
     const body = route.request().postData();
     trials.push(JSON.parse(body).message);
+    if (trials.at(-1)==='a silver vacuum pump') {
+      const plan = parseLayout(`Vacuum Pump
+base box 6 2 6 black pine 0 top 0 0
+tank drum 4 8 4 silver wire 1 top 0 0
+handle box 8 1 1 teal wire 2 front 0 0
+pipe drum 2 6 2 silver wire 2 front 0 0
+dial disc 2 2 1 white wire 2 front 2 0`, trials.at(-1));
+      return route.fulfill({json:{...plan,kind:CUSTOM,reply:product(plan.blueprint).answer}});
+    }
     // Recorded decomposition from local Qwen. The normal planner and workshop run in CI.
     if (trials.at(-1)==='vaccum pump') {
       const plan = planAssembly('Vacuum Pump\nhandle, hose, motor, suction, bag',trials.at(-1));
@@ -248,8 +258,18 @@ try {
   await page.click('#wishLab');
   await page.evaluate(() => window.inspectLab(10));
   await page.click('#wishButton');
+  await page.fill('#wishText','a silver vacuum pump');
+  await page.press('#wishText','Enter');
+  await page.locator('#planStats').filter({hasText:'5 parts'}).waitFor();
+  await page.click('#blueprint summary');
+  const layout = JSON.parse(decodeURIComponent((await page.getAttribute('#exportPlan','href')).split(',')[1]));
+  assert.equal(layout.parts[4].mount.parent,2);
+  assert.equal(layout.parts[1].shape,'drum');
+  await page.click('#wishLab');
+  await page.evaluate(() => window.inspectLab(10));
+  await page.click('#wishButton');
   assert.deepEqual(await page.evaluate(()=>window.verifyWishes(true)),
-    [['Purple Dragon',2,true],['Gold Castle',2,true],['Vacuum Pump',2,true]]);
+    [['Purple Dragon',2,true],['Gold Castle',2,true],['Vacuum Pump',2,true],['Vacuum Pump',2,true]]);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(home + '#invite=AB1234CD56');
   await page.locator('#invitation').waitFor();
@@ -273,7 +293,7 @@ try {
   await page.locator('#turns li').filter({ hasText: 'Gold Castle' }).waitFor();
   assert.equal(await page.locator('#turns li').count(), 2);
   assert.deepEqual(errors, []);
-  console.log('Signed wish reached the manifest. 11 standard and 3 custom recipes weighed and loaded.');
+  console.log('Signed wish reached the manifest. 11 standard and 4 custom recipes weighed and loaded.');
 } finally {
   await browser?.close();
   await server.close();

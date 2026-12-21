@@ -142,7 +142,7 @@ async function ask(message) {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ message }),
-    signal: AbortSignal.timeout(6000),
+    signal: AbortSignal.timeout(12000),
   });
   // GitHub Pages and Vite can run the workshop without server functions.
   if (

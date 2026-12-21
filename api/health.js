@@ -1,5 +1,6 @@
 import { verifier, getReplyKey } from '../lib/linq-config.js';
 import { projectId } from '../lib/shipmas.js';
+import { gatewayReady } from '../lib/gateway.js';
 import { inferenceConfig } from '../lib/santa.js';
 import { rewardsReady } from '../lib/rewards.js';
 
@@ -8,6 +9,7 @@ export function GET() {
     {
       ok: true,
       version: 7,
+      designerConfigured: gatewayReady(),
       rewardsConfigured: rewardsReady(),
       inferenceConfigured: !!inferenceConfig(),
       webhookConfigured: !!verifier,

@@ -71,13 +71,19 @@ export function buildToy(plan) {
       }
       // Construction detail stays with its parent when weighed and exploded.
       if (role === 'motor' || role === 'hose') {
-        for(let i=-2;i<=2;i++) add('barrel',i%2?dark:paint.silver,i*x*.18,0,0,
-          y*1.055,x*.055,z*1.055,Math.PI/2);
+        for(let i=-2;i<=2;i++) {
+          const rib = i%2 ? dark : paint.silver;
+          if (shape==='drum') add('barrel',rib,0,i*y*.18,0,x*1.04,y*.055,z*1.04);
+          else if (shape==='disc') add('barrel',rib,0,0,i*z*.18,x*1.04,z*.055,y*1.04).rotation.x = Math.PI/2;
+          else if (shape==='roller') add('barrel',rib,i*x*.18,0,0,y*1.04,x*.055,z*1.04,Math.PI/2);
+        }
       }
       if (role === 'dial' || role === 'wheel' || role === 'gear')
         add('barrel',dark,0,0,z*.5,x*.45,z*.2,y*.45).rotation.x = Math.PI/2;
-      if (role === 'lens' || role === 'eyepiece')
-        add('barrel',dark,role==='lens'?x*.5:-x*.5,0,0,y*.76,x*.1,z*.76,Math.PI/2);
+      if (role === 'lens' || role === 'eyepiece') {
+        if (shape==='disc') add('barrel',dark,0,0,z*.5,x*.76,z*.1,y*.76).rotation.x=Math.PI/2;
+        else add('barrel',dark,role==='lens'?x*.5:-x*.5,0,0,y*.76,x*.1,z*.76,Math.PI/2);
+      }
       if (role === 'body') {
         add('block',dark,0,0,z*.48,x*.58,y*.28,z*.04);
         for (let i=-1;i<=1;i++) add('block',paint.silver,i*x*.15,0,z*.502,x*.065,y*.2,z*.01);
