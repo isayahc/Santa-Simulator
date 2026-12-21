@@ -43,6 +43,11 @@ const server = await createServer({
           `
         // Exercise real receipt, MuJoCo and wrapping checks without waiting on wall time.
         import { classify } from '../../lib/wishes.js';
+        window.inspectLab = (dt) => {
+          lab.update(dt);
+          inspect();
+          return { stage: lab.status(), orders: [...wishOrders.keys()], made: F.read(6), loaded: F.read(17) };
+        };
         window.verifyWishes = (custom = false) => {
           paused = true;
           function until(done) {
@@ -196,6 +201,21 @@ try {
   await page.locator('#wishProduct').filter({hasText:'Purple Dragon'}).waitFor();
   assert.match(await page.innerText('#planStats'), /6 parts .* g/);
   await page.screenshot({path:'test-results/dragon.png'});
+  // The simulator is paused after verifyWishes. Advance only the preview clock.
+  const initial = await page.evaluate(() => window.inspectLab(0));
+  await page.click('#wishLab');
+  assert.equal(await page.locator('#pick option:checked').innerText(), 'Elf R&D Lab');
+  for (const [seconds, stage] of [[0,'Reading the wish'], [3,'Sketching the parts'],
+    [3,'Testing the fit'], [4,'Blueprint ready']]) {
+    const snapshot = await page.evaluate(dt => window.inspectLab(dt), seconds);
+    assert.deepEqual(snapshot, { ...initial, stage });
+  }
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+  await page.screenshot({path:'test-results/research.png'});
+  await page.click('#wishButton');
+  await page.click('#wishLab');
+  assert.deepEqual(await page.evaluate(() => window.inspectLab(0)), initial);
+  assert.equal(trials.at(-1), 'purple dragon');
   const next = randomUUID(), now = new Date();
   const incoming = body.replace(event,next).replace('Private test. I want an iPhone','Maya: golden castle');
   const signed = new Webhook(process.env.LINQ_WEBHOOK_SECRET).sign(next,now,incoming);
@@ -203,6 +223,11 @@ try {
     'webhook-id':next,'webhook-timestamp':String(Math.floor(now.getTime()/1000)),'webhook-signature':signed,
   }}))).status,200);
   await page.locator('#wishProduct').filter({hasText:'Gold Castle'}).waitFor();
+  await page.click('#wishLab');
+  const castle = await page.evaluate(() => window.inspectLab(10));
+  assert.equal(castle.orders.length, initial.orders.length+1);
+  assert.equal(castle.stage, 'Blueprint ready');
+  await page.click('#wishButton');
   assert.deepEqual(await page.evaluate(()=>window.verifyWishes(true)),
     [['Purple Dragon',2,true],['Gold Castle',2,true]]);
   await page.setViewportSize({ width: 390, height: 844 });

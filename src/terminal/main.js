@@ -1,4 +1,5 @@
 import { CUSTOM, valid, product } from '../../lib/blueprints.js';
+import { researchLab } from './research.js';
 import { buildToy } from './custom.js';
 import { catalog as originals, reply } from '../../lib/wishes.js';
 import { createDispatch } from './dispatch.js';
@@ -369,7 +370,9 @@ function camera() {
     offset = -0.64 * T.MathUtils.smoothstep(target.z, 5.5, 11);
   }
   if (focus?.type === 'site' && focus.l) target.set(focus.l.x, 1.6, -4.2);
-  C.position.copy(point((pitch * 180) / Math.PI, ((yaw - offset) * 180) / Math.PI, 85)).add(target);
+  // Put the lab camera inside the workshop, clear of foreground warehouses.
+  const distance = focus?.type === 'lab' ? 5.9 : 85;
+  C.position.copy(point((pitch * 180) / Math.PI, ((yaw - offset) * 180) / Math.PI, distance)).add(target);
   C.lookAt(target);
   for (let r of routes) {
     r.highlight.visible = focus?.route === r;
@@ -501,7 +504,7 @@ function follow(item) {
     $('panel').hidden = true;
     toggleOrder(false);
   }
-  if (item && ['bench', 'sleigh', 'store', 'gift'].includes(item.type) && !workshop) setShop();
+  if (item && ['bench', 'sleigh', 'store', 'gift', 'lab'].includes(item.type) && !workshop) setShop();
 
   focus = item || null;
   highlightView();
@@ -517,6 +520,10 @@ function follow(item) {
     yaw = Math.atan2(v.x, v.z);
     pitch = Math.asin(v.y);
     zoom = 1.15;
+  } else if (focus.type === 'lab') {
+    yaw = 0.035;
+    pitch = 0.22;
+    zoom = innerWidth < 620 ? 6.15 : 4.35;
   } else if (focus.type === 'santa') {
     yaw = 0.18;
     pitch = 0.28;
@@ -964,7 +971,7 @@ document.addEventListener('visibilitychange', () => {
 function render() {
   for (let l of lanes)
     for (let o of l.h.children)
-      if (o.isSprite) o.visible = focus?.obj !== toyBench && focus?.type !== 'elf';
+      if (o.isSprite) o.visible = focus?.obj !== toyBench && focus?.type !== 'elf' && focus?.type !== 'lab';
   if (globe)
     for (let r of routes) {
       r.dot.visible = r.enabled && (mode === 'Consolidating' || mode === 'Returning empties');
@@ -1099,6 +1106,7 @@ for (const event of ['pointerdown', 'wheel', 'keydown'])
 
 function frame(now) {
   updatePhone(now);
+  if (lab && !globe && !paused && last) lab.update(Math.min(0.2, (now - last) / 1000));
   const deadline = performance.now() + 8;
   advanceToWish(deadline);
   if (fastForward) {
@@ -2133,6 +2141,10 @@ function inspect() {
     d.innerHTML = '<b>' + g.id + ' · ' + g.toy + ' ×</b><br>' + g.name + '<br>' + g.address;
     return;
   }
+  if (focus.type === 'lab') {
+    d.innerHTML = '<b>Elf R&D Lab ×</b><br><em>' + lab.status() + '</em>';
+    return;
+  }
   if (focus.type === 'santa') {
     d.innerHTML =
       '<b>Santa Claus ×</b><br><em>' +
@@ -2261,6 +2273,7 @@ function acceptWish(kind, receipt) {
   if (n) {
     const code = /^[0-9a-f]{64}$/.test(receipt) ? receipt.slice(0, 6).toUpperCase() : null;
     wishOrders.set(n, { kind, code });
+    researchWish(n);
     $('wishTickets').add(new Option(wishId(n) + ' · ' + catalog[kind].name, String(n)));
   }
   showWish(n, kind);
@@ -2307,6 +2320,26 @@ $('wishClose').onclick = () => openWishes(false);
 $('wishTickets').onchange = (e) => {
   const n = Number(e.target.value);
   if (n) showWish(n, wishOrders.get(n).kind);
+};
+function researchWish(n) {
+  const { kind } = wishOrders.get(n);
+  const rows = recipes[kind];
+  lab.start({
+    rows, id: wishId(n), name: catalog[kind].name, model: toyKinds[kind], photo: photos[kind],
+    count: rows.reduce((total, [,qty]) => total + qty, 0),
+    grams: rows.reduce((total, [,qty,g]) => total + qty*g, 0),
+  });
+}
+$('wishLab').onclick = () => {
+  if (!activeWish) return;
+  previousView = null;
+  message.hidden = true;
+  chase = 0;
+  fastForward = false;
+  $('jump').textContent = 'Run to bench';
+  openWishes(false);
+  researchWish(activeWish);
+  follow(lab.root.userData.item);
 };
 $('wishWatch').onclick = () => {
   previousView = null;
@@ -2962,6 +2995,7 @@ const movingToy = group(Y),
   parcels = [],
   pile = [],
   parts = [];
+let lab;
 function buildShop() {
   const p = workshopFloor;
   box(p, ice, 0, -0.91, -27, 57, 1.5, 27.8);
@@ -3049,6 +3083,8 @@ function buildShop() {
   tube(packer, red, 0, 3.11, 0, 0.33, 3.1, 'z');
   conveyor(-3, -30, -1, -30, 1.23);
   conveyor(3, -30, 12, -30, 1.24, 3.75);
+  lab = researchLab(p, tube, label);
+  mark(lab.root, 'Elf R&D Lab', 'lab');
   setupBench();
   installMonitor();
   label(packer, 'GIFT WRAP', 0, 5, -3.6, 4.9);
@@ -3153,6 +3189,7 @@ function buildShop() {
   for (let o of [p, sleigh, toyBench, packer, ...templates]) if (o) batch(o);
 }
 function paintShop() {
+  lab.sign.visible = !focus && workshop;
   let run = assembly / 1200;
   for (let [j, s] of stores.entries()) {
     let t = F.read(19 + j),
