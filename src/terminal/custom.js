@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { compile } from '../../lib/assembly.js';
 import { paint } from '../../lib/blueprints.js';
 import { box, group, ball, cube, cone } from './primitives.js';
 
@@ -24,6 +25,69 @@ export function buildToy(plan) {
     mesh.rotation.z = tilt;
     part.userData.cc += volume[type]*a*b*c*w*w*h*216;
     return mesh;
+  }
+  if (plan.type === 'assembly') {
+    const parts = compile(plan);
+    if (!parts) throw Error('Invalid assembly');
+    for (const {role,at,size:[x,y,z],stock,color,shape} of parts) {
+      piece(role[0].toUpperCase()+role.slice(1), ...at, stock);
+      const tint = paint[color];
+      if (shape === 'pair') {
+        const radius = Math.min(y/2,x/4);
+        for (const sign of both) {
+          const cx = sign*(x/2-radius);
+          for (const [c,factor,depth] of [[tint,2,.75],[paint.silver,1.5,.85],[dark,.45,1]])
+            add('barrel',c,cx,0,0,radius*factor,z*depth,radius*factor).rotation.x = Math.PI/2;
+        }
+      } else if (shape === 'truss') {
+        add('block',tint,0,y*.42,0,x,y*.16,z*.48);
+        for (const sign of both) {
+          add('block',tint,sign*x*.45,0,0,x*.1,y,z*.5);
+          add('block',tint,sign*x*.21,0,0,x*.085,Math.hypot(x*.42,y*.8),z*.46,
+            -sign*Math.atan2(x*.42,y*.8));
+        }
+        add('block',tint,0,-y*.39,0,x,y*.22,z);
+      } else if (shape === 'tripod') {
+        for (let i=0;i<3;i++) {
+          const a = i*2*Math.PI/3;
+          const leg = add('barrel',tint,Math.sin(a)*x*.19,0,Math.cos(a)*z*.19,
+            x*.11,y*1.04,z*.11);
+          leg.rotation.order = 'YXZ';
+          leg.rotation.y = a;
+          leg.rotation.x = -.37;
+        }
+      } else if (shape === 'bar') {
+        add('block',tint,0,0,0,x*.52,y,z*.13);
+        add('block',tint,0,y*.4,0,x,y*.2,z);
+      } else if (shape === 'roller') {
+        add('barrel',tint,0,0,0,y,x,z,Math.PI/2);
+      } else if (shape === 'disc') {
+        add('barrel',tint,0,0,0,x,z,y).rotation.x = Math.PI/2;
+      } else if (role === 'handle') {
+        for (const s of both) add('block',tint,s*x*.4,0,0,x*.2,y,z);
+        add('block',tint,0,y*.35,0,x,y*.3,z);
+      } else {
+        add(({box:'block',drum:'barrel',ball:'ball',cone:'cone'})[shape],tint,0,0,0,x,y,z);
+      }
+      // Construction detail stays with its parent when weighed and exploded.
+      if (role === 'motor' || role === 'hose') {
+        for(let i=-2;i<=2;i++) add('barrel',i%2?dark:paint.silver,i*x*.18,0,0,
+          y*1.055,x*.055,z*1.055,Math.PI/2);
+      }
+      if (role === 'dial' || role === 'wheel' || role === 'gear')
+        add('barrel',dark,0,0,z*.5,x*.45,z*.2,y*.45).rotation.x = Math.PI/2;
+      if (role === 'lens' || role === 'eyepiece')
+        add('barrel',dark,role==='lens'?x*.5:-x*.5,0,0,y*.76,x*.1,z*.76,Math.PI/2);
+      if (role === 'body') {
+        add('block',dark,0,0,z*.48,x*.58,y*.28,z*.04);
+        for (let i=-1;i<=1;i++) add('block',paint.silver,i*x*.15,0,z*.502,x*.065,y*.2,z*.01);
+      }
+      if (role === 'keys')
+        for(let i=-3;i<=3;i++) for(let j=-1;j<=1;j++)
+          add('block',dark,i*x*.14,y*.53,j*z*.3,x*.11,y*.15,z*.24);
+      if (role === 'valve') add('block',dark,0,y*.45,0,x*1.35,y*.24,z*.33);
+    }
+    return model;
   }
   if (toy === 'pizza') {
     piece('Crust',0,.12,0);

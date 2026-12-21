@@ -1,5 +1,6 @@
 import { CUSTOM, valid, product } from '../../lib/blueprints.js';
 import { researchLab } from './research.js';
+import { compile } from '../../lib/assembly.js';
 import { buildToy } from './custom.js';
 import { catalog as originals, reply } from '../../lib/wishes.js';
 import { createDispatch } from './dispatch.js';
@@ -1060,7 +1061,7 @@ $('santa').onclick = message.onclick = () => {
   previousView = null;
   follow(santaItem);
 };
-function receiveText(kind, receipt, blueprint) {
+function receiveText(kind, receipt, blueprint, title) {
   phoneStart = performance.now();
   message.hidden = false;
   // Only cut away from an unattended overview. Leave inspections and panels open.
@@ -1076,7 +1077,7 @@ function receiveText(kind, receipt, blueprint) {
     follow(santaItem);
   }
   $('wishSanta').hidden = focus === santaItem;
-  acceptWish(kind === CUSTOM ? register(blueprint) : kind, receipt);
+  acceptWish(kind === CUSTOM ? register(blueprint, title) : kind, receipt);
 }
 function updatePhone(now) {
   if (phoneStart === null) return;
@@ -2203,9 +2204,11 @@ const workshopFloor = group(Y),
 const toyNames = ['Wooden locomotive', 'Stunt plane', 'Little rover', 'Clockwork robot'];
 const catalog = [...originals];
 const registered = new Map();
-function register(plan) {
+function register(plan, heading) {
   if (!valid(plan)) return -2;
-  const key = JSON.stringify(plan);
+  const title = plan.type === 'assembly' && typeof heading === 'string' &&
+    /^[A-Za-z]{2,20}( [A-Za-z]{2,20}){0,3}$/.test(heading) ? heading : '';
+  const key = JSON.stringify([plan,title]);
   if (registered.has(key)) return registered.get(key);
   const model = buildToy(plan);
   const pieces = model.children.map(node => node.userData);
@@ -2214,6 +2217,8 @@ function register(plan) {
   if (!k) return -2;
   registered.set(key,k);
   catalog[k] = product(plan);
+  if (title) catalog[k].name = title;
+  if (plan.type === 'assembly') catalog[k].assembly = compile(plan);
   recipes[k] = pieces.map(({name},i) => [name,F.spec(k,i,0),F.spec(k,i,1)]);
   photograph(k,model);
   parts[k] = model.clone();
@@ -2245,6 +2250,29 @@ function openWishes(open) {
 function wishId(n) {
   return 'G-' + String(n).padStart(6, '0');
 }
+function showBlueprint(assembly,n,k) {
+  const details = $('blueprint');
+  details.hidden = !assembly;
+  details.open = false;
+  $('partList').replaceChildren();
+  $('exportPlan').removeAttribute('href');
+  if (!assembly) return;
+  const mm = values => values.map(v => Math.round(v*600)/10);
+  const parts = assembly.map(({role,stock,at,size,parent,face,shape,color},i) => {
+    const id = i+1;
+    const grams = recipes[k][i][2];
+    const row = document.createElement('li');
+    const mount = parent === undefined ? 'main part' : face + ' of ' + assembly[parent].role;
+    row.textContent = role + ' · ' + stock + ' · ' + grams + ' g · ' + mount;
+    $('partList').append(row);
+    return { id, role, stock, grams, shape, color, centerMm:mm(at), sizeMm:mm(size),
+      ...(parent !== undefined && {mount:{parent:parent+1,face}}) };
+  });
+  const file = { schema:'polar-toy/1', order:wishId(n), parts,
+    assumptions:['Toy preview only', 'Y up', 'Connections use bounding boxes'] };
+  $('exportPlan').download = wishId(n) + '.json';
+  $('exportPlan').href = 'data:application/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(file,null,2));
+}
 function showWish(n, kind) {
   $('inference').hidden = true;
   activeWish = n;
@@ -2256,6 +2284,7 @@ function showWish(n, kind) {
     n || !item ? (item?.answer || reply(kind)) : 'The bench queue is full. Try again after a gift ships.';
   if (n) {
     $('wishProduct').textContent = item.name;
+    showBlueprint(item.assembly,n,kind);
     $('planStats').hidden = kind < CUSTOM;
     if (kind >= CUSTOM) {
       const grams = recipes[kind].reduce((sum,[,q,g]) => sum + q*g,0);
@@ -3678,7 +3707,7 @@ async function init() {
   sync();
   render();
   document.addEventListener('browser-wish', ({ detail }) => {
-    receiveText(detail.kind, null, detail.blueprint);
+    receiveText(detail.kind, null, detail.blueprint, detail.title);
     if (!catalog[detail.kind] || activeWish) $('wishAnswer').textContent = detail.reply;
   });
   $('loading').remove();

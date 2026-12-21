@@ -170,7 +170,7 @@ export async function handleMessage(request, store) {
     try {
       const hello = parsed.name && !command ? 'Ho ho ho, ' + parsed.name + '! ' : '';
       const receipt = kind >= 0 ? ' Wish ' + id.slice(0, 6).toUpperCase() + '.' : '';
-      turn.sent = await acknowledge(data.chat.id, id, hello + answer.reply + receipt +
+      turn.sent = await acknowledge(data.chat.id, id, hello + (answer.title ? answer.title + '! ' : '') + answer.reply + receipt +
         (answer.extra ? '\n\n' + answer.extra : ''));
     } catch {
       turn.sent = false;

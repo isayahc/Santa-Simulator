@@ -898,6 +898,11 @@ body:has(#message:not([hidden])) #fps { visibility: hidden; }
 #planStats:not([hidden]) { display: block; font-size: 11px; color: #ffe09c; margin: 3px 0; }
 #wishLabel { text-transform: uppercase; font-size: 9px; letter-spacing: 1px; }
 #wishStatus { font-size: 12px; color: #95eed0; }
+#blueprint { margin: 8px 0; color: #cbe8f5; font-size: 12px; }
+#blueprint summary, #exportPlan { color: #92eac9; cursor: pointer; font-weight: 700; }
+#partList { padding-left: 20px; }
+#partList li { margin: 7px 0; line-height: 1.5; }
+#blueprint p { color: #b7d0de; margin: 6px 0; }
 .wishActions { display: grid; grid-template-columns: 1fr 1.3fr; gap: 6px; margin-top: 9px; }
 .wishActions button { padding: 10px 4px; }
 #wishLab { background: #ffda86; color: #092c30; }

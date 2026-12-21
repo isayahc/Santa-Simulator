@@ -317,7 +317,7 @@ test('Web and signed texts share validated designs without publishing prompts', 
       return new Response(null,{status:200});
     }
     calls.push(opts.body);
-    return Response.json({choices:[{message:{content:JSON.parse(opts.body).grammar ? content : 'unknown'}}]});
+    return Response.json({choices:[{message:{content:JSON.parse(opts.body).max_tokens === 9 ? 'unknown' : content}}]});
   });
   const web = await answerWish('purple dragon');
   assert.equal(web.kind,11);
@@ -334,8 +334,44 @@ test('Web and signed texts share validated designs without publishing prompts', 
   assert.deepEqual(pulse.blueprint,web.blueprint);
   assert.doesNotMatch(JSON.stringify([calls,pulse]), /Maya|1202555/);
   content = 'sculpture pink white wire barrel wide pods star';
-  const novel = await answerWish('a moon machine');
-  assert.equal(novel.blueprint.sides,'pods');
+  assert.equal((await answerWish('a moon machine')).kind,-2);
+  content = 'Vacuum Pump\nhandle, hose, motor, suction, bag';
+  const pump = await answerWish('vaccum pump');
+  assert.equal(pump.title,'Vacuum Pump');
+  assert.equal(pump.blueprint.type,'assembly');
+  assert.equal(pump.blueprint.roles.length,6);
+  assert.ok(valid(pump.blueprint));
+  assert.equal((await api.POST(deliver({text:'Maya: vacuum pump'}))).status,200);
+  assert.match(sent.at(-1),/Vacuum Pump!.*Wish [A-F0-9]{6}/);
+  const signal = (await (await api.GET()).json()).pulse;
+  assert.deepEqual(signal.blueprint,pump.blueprint);
+  assert.doesNotMatch(JSON.stringify(signal),/Maya|vacuum|pump/i);
+  content = 'Telescope\ntube, eyepiece, objective lens, mount, focusing ring';
+  const scope = await answerWish('a purple telescope');
+  assert.equal(scope.blueprint.color,'purple');
+  assert.equal(scope.blueprint.roles[0],'tube');
+  assert.ok(scope.blueprint.roles.includes('lens'));
+  assert.equal((await answerWish('espresso machine')).kind,-2);
+  const {compile} = await import('../lib/assembly.js');
+  for(const plan of [scope.blueprint,pump.blueprint]) {
+    const parts = compile(plan);
+    const model = buildToy(plan);
+    assert.equal(parts.length,model.children.length);
+    for(const [i,p] of parts.entries()) {
+      assert.ok(model.children[i].userData.cc>0);
+      assert.ok(p.at[1]>=p.size[1]/2-1e-8);
+      if (i===0) continue;
+      assert.ok(p.parent<i);
+      for (const [j,other] of parts.slice(0,i).entries()){
+        const gap = Math.max(...p.at.map((v,d)=>Math.abs(v-other.at[d])-(p.size[d]+other.size[d])/2));
+        assert.ok(gap>=-1e-8);
+        if(j===p.parent) assert.ok(Math.abs(gap)<1e-8);
+      }
+    }
+  }
+  for(const roles of [['body','__proto__','motor'],['motor','hose','base'],['body','body','arm'],
+    ['body','handle'],['body','arm','wing','fin','motor','wheel','base']])
+    assert.equal(valid({...pump.blueprint,roles}),false);
   content = '<script>bad</script>';
   assert.equal((await answerWish('a moon machine')).kind,-2);
   assert.deepEqual(await answerWish('a golden castle'),offline);
