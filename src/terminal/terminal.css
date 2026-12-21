@@ -969,11 +969,25 @@ body:has(#wishCard:not([hidden])) #loading { display: none; }
   #fps { top: 118px; }
   nav button, #textStart { padding: 10px 5px; font-size: 11px; }
 }
-@media (max-width: 405px) {
-  nav button, #textStart { padding: 10px 3px; font-size: 11px; }
-}
-@media (max-width: 365px) {
-  nav button, #textStart { padding: 10px 2px; font-size: 10px; }
+@media (max-width: 450px) {
+  nav {
+    display: grid;
+    width: calc(100vw - 16px);
+    box-sizing: border-box;
+    grid-template-columns: repeat(4, auto);
+  }
+  nav button, #textStart {
+    padding: 0 2px;
+    font-size: 12px;
+    line-height: 34px;
+    text-align: center;
+    white-space: nowrap;
+  }
+  #wishButton, #textStart { grid-column: span 2; }
+  nav:has(#textStart[hidden]) #wishButton { grid-column: 1 / -1; }
+  #pick { top: 152px !important; }
+  #detail { top: 198px !important; }
+  #fps, #message { top: 152px; }
 }
 
 @media (max-width: 600px) and (orientation: portrait) {
