@@ -25,7 +25,35 @@ export function buildToy(plan) {
     part.userData.cc += volume[type]*a*b*c*w*w*h*216;
     return mesh;
   }
-  if (toy === 'pizza') {
+  if (toy === 'pump') {
+    piece('Base',0,.13,0);
+    add('block',dark,0,0,0,1.96,.14,.89);
+    for (const x of both) for (const z of both)
+      add('block',trim,x*.76,-.09,z*.31,.22,.08,.18);
+    piece('Motor',-.37,.59,0);
+    add('barrel',main,0,0,0,.79,1.06,.79,Math.PI/2);
+    for (let i=0; i<6; i++)
+      add('barrel',i===0?trim:main,-.48+i*.14,0,0,.87,.049,.87,Math.PI/2);
+    piece('Pump head',.52,.62,0);
+    add('block',main,0,0,0,.72,.84,.74);
+    add('block',trim,0,.41,0,.76,.09,.78);
+    add('block',dark,0,-.16,.38,.45,.18,.03);
+    add('block',0x78ebd6,0,-.16,.4,.32,.07,.025);
+    piece('Inlet',.7,1.19,0,'wire');
+    add('barrel',trim,0,0,0,.18,.26,.18);
+    add('barrel',dark,0,.13,0,.23,.06,.23);
+    add('barrel',trim,0,.2,0,.15,.1,.15);
+    piece('Gauge',.29,1.32,.2,'wire');
+    add('barrel',trim,0,-.15,0,.095,.25,.095);
+    for (const [color,d,z] of [[dark,.48,0],[cream,.4,.066]])
+      add('barrel',color,0,0,z,d,.12,d).rotation.x = Math.PI/2;
+    for (let i=-2;i<=2;i++)
+      add('block',dark,.15*Math.sin(i*.65),.15*Math.cos(i*.65),.13,.021,.046,.016,-i*.65);
+    add('block',0xe32f31,.041,.046,.15,.026,.18,.026,-.73);
+    piece('Handle',-.41,1.27,0);
+    for (const s of both) add('block',trim,s*.32,-.086,0,.095,.35,.12);
+    add('block',dark,0,.096,0,.76,.14,.17);
+  } else if (toy === 'pizza') {
     piece('Crust',0,.12,0);
     add('barrel',0xb35d27,0,0,0,1.85,.24,1.85);
     piece('Sauce',0,.24,0,'felt');

@@ -18,7 +18,7 @@ Try **a purple dragon with a gold crown** and then **a blue rocket with red fins
 
 Qwen chooses a [validated blueprint](lib/blueprints.js) with a body, proportions, material, colors and attachments. The [3D builder](src/terminal/custom.js) combines primitives into separately weighed parts. [Rust](src/terminal/bridge/src/lib.rs) calculates target grams from part volume and simulated material density. MuJoCo measures the pieces before the gift can leave the bench.
 
-Unusual wishes use a limited set of shapes and may come out as stylized sculptures. Each browser holds up to 64 distinct custom designs per voyage. When Luxor is offline, familiar subjects like dragons, castles and rockets still work from local patterns. Only live model responses show the Luxor timing badge.
+Try a vacuum pump to see the motor, gauge and inlet. The workshop has a limited set of shapes. If the model suggests a sculpture for a wish that never asked for one, Santa asks for clarification. Each browser holds up to 64 distinct custom designs per voyage. When Luxor is offline, familiar subjects like dragons, castles and rockets still work from local patterns. Only live model responses show the Luxor timing badge.
 
 ## Try it in a minute
 
@@ -87,7 +87,7 @@ See the [latest CI results](https://github.com/isayahc/Santa-Simulator/actions) 
 | Evidence | What it verifies |
 | --- | --- |
 | [Signed webhook tests](tests/linq.test.js) | Signature rejection, retries, privacy, model fallback, referral eligibility and concurrent claims |
-| [Phone and workshop test](scripts/phone-smoke.mjs) | Santa’s phone gesture, eleven classic recipes and two custom designs weighed and loaded, the prefilled invite and badge collection |
+| [Phone and workshop test](scripts/phone-smoke.mjs) | Santa’s phone gesture, eleven classic recipes and three custom designs weighed and loaded, the prefilled invite and badge collection |
 | [Terminal test](scripts/terminal-smoke.mjs) | Pallet forces, inspection holds, log filters, mobile layout and the goal celebration |
 
 The automated tests use synthetic messages and simulated outbound delivery. The live iMessage flow above is the carrier test. CI also uploads browser screenshots as `santa-browser-evidence`.
