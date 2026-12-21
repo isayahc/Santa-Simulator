@@ -111,6 +111,19 @@ try {
   await page.goto(home);
   assert.equal(await page.locator('#textStart').getAttribute('href'), 'sms:+12025550123?&body=START');
   await page.locator('#loading').waitFor({ state: 'detached' });
+  for (const width of [320, 390, 1366]) {
+    await page.setViewportSize({ width, height: 844 });
+    const nav = await page.locator('nav').boundingBox();
+    assert.ok(nav.x >= 0 && nav.x + nav.width <= width, 'Navigation fits ' + width);
+    await page.click('#world');
+    await page.click('#santa');
+    assert.equal(await page.locator('nav .on').innerText(), 'Santa');
+    assert.equal(await page.locator('#pick option:checked').innerText(), 'Santa Claus');
+    await page.click('#shop');
+    assert.equal(await page.locator('nav .on').innerText(), 'Workshop');
+    await page.click('#yard');
+  }
+  await page.setViewportSize({ width: 900, height: 640 });
   const event = randomUUID();
   const body = JSON.stringify({
     event_type: 'message.received',
@@ -204,6 +217,7 @@ try {
   assert.equal(await page.locator('#elfAlbum strong').innerText(), 'Peppermint Scout');
   await page.screenshot({ path: 'test-results/album.png' });
   await page.locator('#turns li').filter({ hasText: 'smartphone' }).waitFor();
+  await page.locator('#turns li').filter({ hasText: 'Gold Castle' }).waitFor();
   assert.equal(await page.locator('#turns li').count(), 2);
   assert.deepEqual(errors, []);
   console.log('Signed wish reached the manifest. 11 standard and 2 custom recipes weighed and loaded.');

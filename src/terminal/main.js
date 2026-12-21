@@ -376,8 +376,16 @@ function camera() {
     r.pin.visible = r.pin.position.dot(C.position) > 0;
   }
 }
+function highlightView() {
+  const active = focus?.type === 'santa' ? 'santa' : globe ? 'world' : workshop ? 'shop' : 'yard';
+  for (const id of ['yard', 'shop', 'world', 'santa']) {
+    $(id).classList.toggle('on', id === active);
+    $(id).setAttribute('aria-pressed', String(id === active));
+  }
+}
 function reset() {
   focus = null;
+  highlightView();
   $('detail').hidden = true;
   $('pick').value = '';
   yaw = globe ? -0.32 : workshop ? 0.13 : 0.37;
@@ -390,13 +398,10 @@ function view(g) {
   $('orderCard').hidden = true;
   $('orderButton').setAttribute('aria-expanded', 'false');
   workshop = false;
-  $('shop').classList.remove('on');
   globe = g;
   Y.visible = !g;
   G.visible = g;
   S.background = new T.Color(g ? 0x061c32 : 0x174e67);
-  $('world').classList.toggle('on', g);
-  $('yard').classList.toggle('on', !g);
   reset();
 }
 window.onresize = () => {
@@ -499,6 +504,7 @@ function follow(item) {
   if (item && ['bench', 'sleigh', 'store', 'gift'].includes(item.type) && !workshop) setShop();
 
   focus = item || null;
+  highlightView();
   pickList.value = focus ? all.indexOf(focus) : '';
   $('hint').hidden = true;
   if (!focus) {
@@ -1041,7 +1047,9 @@ let animatePhone,
   phoneStart = null,
   previousView;
 const message = $('message');
-message.onclick = () => {
+$('santa').onclick = message.onclick = () => {
+  if (!santaItem) return;
+  $('wishSanta').hidden = true;
   previousView = null;
   follow(santaItem);
 };
@@ -3204,8 +3212,6 @@ function paintShop() {
 function setShop() {
   view(false);
   workshop = true;
-  $('yard').classList.remove('on');
-  $('shop').classList.add('on');
   reset();
   sync();
 }

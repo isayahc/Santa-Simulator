@@ -969,8 +969,11 @@ body:has(#wishCard:not([hidden])) #loading { display: none; }
   #fps { top: 118px; }
   nav button, #textStart { padding: 10px 5px; font-size: 11px; }
 }
-@media (max-width: 355px) {
-  nav button, #textStart { padding: 10px 3px; font-size: 10px; }
+@media (max-width: 405px) {
+  nav button, #textStart { padding: 10px 3px; font-size: 11px; }
+}
+@media (max-width: 365px) {
+  nav button, #textStart { padding: 10px 2px; font-size: 10px; }
 }
 
 @media (max-width: 600px) and (orientation: portrait) {
