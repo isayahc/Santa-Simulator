@@ -133,7 +133,7 @@ dial disc 2 2 1 white wire 2 front 2 0`, trials.at(-1));
   await page.goto(home);
   assert.equal(await page.locator('#textStart').getAttribute('href'), 'sms:+12025550123?&body=START');
   await page.locator('#loading').waitFor({ state: 'detached' });
-  for (const width of [320, 390, 1366]) {
+  for (const width of [320, 390, 521, 1366]) {
     await page.setViewportSize({ width, height: 844 });
     const nav = await page.locator('nav').boundingBox();
     assert.ok(nav.x >= 0 && nav.x + nav.width <= width, 'Navigation fits ' + width);
@@ -142,10 +142,14 @@ dial disc 2 2 1 white wire 2 front 2 0`, trials.at(-1));
     assert.ok(controls.every(r => r.left >= 0 && r.right <= width), 'Controls fit ' + width);
     if (width <= 450) {
       assert.equal(controls[0].top, controls[3].top, 'Santa stays with the camera controls');
-      assert.ok(controls[4].top >= controls[3].bottom, 'Wish actions sit below the cameras');
+      assert.ok(controls[4].top === controls[3].top, 'Lab stays with the camera controls');
+      assert.ok(controls[5].top >= controls[4].bottom, 'Wish actions sit below the cameras');
       assert.ok(nav.y + nav.height <= (await page.locator('#pick').boundingBox()).y);
     }
     await page.click('#world');
+    await page.click('#labView');
+    assert.equal(await page.locator('nav .on').innerText(), 'R&D Lab');
+    assert.equal(await page.locator('#pick option:checked').innerText(), 'Elf R&D Lab');
     await page.click('#santa');
     assert.equal(await page.locator('nav .on').innerText(), 'Santa');
     assert.equal(await page.locator('#pick option:checked').innerText(), 'Santa Claus');
@@ -230,7 +234,9 @@ dial disc 2 2 1 white wire 2 front 2 0`, trials.at(-1));
   await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
   await page.screenshot({path:'test-results/research.png'});
   await page.click('#wishButton');
-  await page.click('#wishLab');
+  await page.click('#labView');
+  assert.equal(await page.locator('#labView').getAttribute('aria-pressed'), 'true');
+  assert.ok(await page.locator('#wishCard').isHidden());
   assert.deepEqual(await page.evaluate(() => window.inspectLab(0)), initial);
   assert.equal(trials.at(-1), 'purple dragon');
   const next = randomUUID(), now = new Date();
