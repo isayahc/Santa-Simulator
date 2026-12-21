@@ -4,6 +4,12 @@
 
 Ask Santa for a PS5 and the elves build a **PlayStationary 5**. The pause screen is permanent. Every accepted wish reserves a real spot on the simulated production line. Follow your toy from raw materials to the workbench, then find it on Santa’s sleigh.
 
+## Watch the elves research a wish
+
+After a web or iMessage wish arrives, choose **Watch R&D** on its ticket. Two elves open the request, sketch a wireframe and test the fit of the pieces. The board shows the ticket’s actual part quantities and target weights. Select a previous ticket to replay it or choose **Run to my build** to follow production.
+
+The lab is an animated explanation of the existing recipe. Replaying it consumes no materials, makes no model calls and leaves the production queue unchanged.
+
 ## Version 7 · Design a toy
 
 Try **a purple dragon with a gold crown** and then **a blue rocket with red fins**. Compare the silhouettes, part counts and target weights. In iMessage, send `Maya: a purple dragon with a gold crown` while the workshop is open. Santa texts back the design and a receipt. The matching 3D toy appears in the workshop.
