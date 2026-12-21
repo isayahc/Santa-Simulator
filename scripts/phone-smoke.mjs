@@ -228,8 +228,16 @@ try {
   assert.equal(castle.orders.length, initial.orders.length+1);
   assert.equal(castle.stage, 'Blueprint ready');
   await page.click('#wishButton');
+  await page.fill('#wishText','vaccum pump');
+  await page.press('#wishText','Enter');
+  await page.locator('#wishProduct').filter({hasText:'Blue Vacuum Pump'}).waitFor();
+  await page.click('#wishLab');
+  await page.evaluate(() => window.inspectLab(10));
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+  await page.screenshot({path:'test-results/pump.png'});
+  await page.click('#wishButton');
   assert.deepEqual(await page.evaluate(()=>window.verifyWishes(true)),
-    [['Purple Dragon',2,true],['Gold Castle',2,true]]);
+    [['Purple Dragon',2,true],['Gold Castle',2,true],['Blue Vacuum Pump',2,true]]);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(home + '#invite=AB1234CD56');
   await page.locator('#invitation').waitFor();
@@ -253,7 +261,7 @@ try {
   await page.locator('#turns li').filter({ hasText: 'Gold Castle' }).waitFor();
   assert.equal(await page.locator('#turns li').count(), 2);
   assert.deepEqual(errors, []);
-  console.log('Signed wish reached the manifest. 11 standard and 2 custom recipes weighed and loaded.');
+  console.log('Signed wish reached the manifest. 11 standard and 3 custom recipes weighed and loaded.');
 } finally {
   await browser?.close();
   await server.close();

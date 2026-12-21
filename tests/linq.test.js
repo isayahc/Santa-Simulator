@@ -334,8 +334,20 @@ test('Web and signed texts share validated designs without publishing prompts', 
   assert.deepEqual(pulse.blueprint,web.blueprint);
   assert.doesNotMatch(JSON.stringify([calls,pulse]), /Maya|1202555/);
   content = 'sculpture pink white wire barrel wide pods star';
-  const novel = await answerWish('a moon machine');
-  assert.equal(novel.blueprint.sides,'pods');
+  assert.equal((await answerWish('a moon machine')).kind,-2);
+  assert.equal((await answerWish('a moon sculpture')).blueprint.sides,'pods');
+  for (const wish of ['vaccum pump', 'vacuum pump', 'a blue vacuum-pump', 'vaccuum pump']) {
+    const pump = await answerWish(wish);
+    assert.equal(pump.blueprint.toy, 'pump');
+    assert.equal(pump.blueprint.top, 'none');
+    assert.match(pump.reply, /Vacuum Pump/);
+    assert.equal(buildToy(pump.blueprint).children.length, 6);
+  }
+  assert.equal((await api.POST(deliver({text:'Maya: vaccum pump'}))).status,200);
+  assert.match(sent.at(-1),/Vacuum Pump.*Wish [A-F0-9]{6}/);
+  assert.equal((await (await api.GET()).json()).pulse.blueprint.toy,'pump');
+  content = 'unknown';
+  assert.equal((await answerWish('vacuum pump')).blueprint.toy, 'pump');
   content = '<script>bad</script>';
   assert.equal((await answerWish('a moon machine')).kind,-2);
   assert.deepEqual(await answerWish('a golden castle'),offline);
