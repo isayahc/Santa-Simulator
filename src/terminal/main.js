@@ -381,8 +381,8 @@ function camera() {
   }
 }
 function highlightView() {
-  const active = focus?.type === 'santa' ? 'santa' : globe ? 'world' : workshop ? 'shop' : 'yard';
-  for (const id of ['yard', 'shop', 'world', 'santa']) {
+  const active = focus?.type === 'lab' ? 'labView' : focus?.type === 'santa' ? 'santa' : globe ? 'world' : workshop ? 'shop' : 'yard';
+  for (const id of ['yard', 'shop', 'world', 'santa', 'labView']) {
     $(id).classList.toggle('on', id === active);
     $(id).setAttribute('aria-pressed', String(id === active));
   }
@@ -2359,15 +2359,17 @@ function researchWish(n) {
     grams: rows.reduce((total, [,qty,g]) => total + qty*g, 0),
   });
 }
-$('wishLab').onclick = () => {
-  if (!activeWish) return;
+$('labView').onclick = $('wishLab').onclick = () => {
+  if (!lab) return;
+  $('panel').hidden = true;
+  toggleOrder(false);
   previousView = null;
   message.hidden = true;
   chase = 0;
   fastForward = false;
   $('jump').textContent = 'Run to bench';
   openWishes(false);
-  researchWish(activeWish);
+  if (activeWish) researchWish(activeWish);
   follow(lab.root.userData.item);
 };
 $('wishWatch').onclick = () => {

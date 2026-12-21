@@ -154,6 +154,7 @@ button.on {
   color: #102638;
 }
 nav {
+  white-space: nowrap;
   left: 50%;
   transform: translateX(-50%);
   top: 20px;
@@ -611,6 +612,10 @@ aside {
   nav {
     top: 74px;
   }
+  aside {
+    top: 132px;
+    max-height: calc(100dvh - 210px);
+  }
   #pick {
     top: 130px !important;
   }
@@ -977,12 +982,12 @@ body:has(#wishCard:not([hidden])) #loading { display: none; }
   #fps { top: 118px; }
   nav button, #textStart { padding: 10px 5px; font-size: 11px; }
 }
-@media (max-width: 450px) {
+@media (max-width: 520px) {
   nav {
     display: grid;
     width: calc(100vw - 16px);
     box-sizing: border-box;
-    grid-template-columns: repeat(4, auto);
+    grid-template-columns: 1fr 1.3fr .8fr .8fr 1fr;
   }
   nav button, #textStart {
     padding: 0 2px;
@@ -991,7 +996,8 @@ body:has(#wishCard:not([hidden])) #loading { display: none; }
     text-align: center;
     white-space: nowrap;
   }
-  #wishButton, #textStart { grid-column: span 2; }
+  #wishButton { grid-column: span 2; }
+  #textStart { grid-column: span 3; }
   nav:has(#textStart[hidden]) #wishButton { grid-column: 1 / -1; }
   #pick { top: 152px !important; }
   #detail { top: 198px !important; }
