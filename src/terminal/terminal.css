@@ -884,7 +884,9 @@ aside {
   }
 }
 body:has(#message:not([hidden])) #fps { visibility: hidden; }
-#wishButton { color: #8df2cb; white-space: nowrap; }
+#wishButton { background: #91f4d4; color: #073833; white-space: nowrap; }
+#wishButton:hover { background: #c6ffed; }
+.wishGuide { margin: 8px 0; font-size: 13px; color: #cbe8f5; }
 #wishButton[aria-expanded="true"] { background: #176157; color: #dcfff2; }
 #wishCard {
   position: fixed; z-index: 7; top: 121px; right: 18px;
@@ -990,14 +992,14 @@ body:has(#wishCard:not([hidden])) #message { display: none; }
 
 #textStart {
   white-space: nowrap;
-  background: #91f4d4;
-  color: #073833;
+  background: #ffffff12;
+  color: #dcfff2;
   border-radius: 12px;
   padding: 10px 13px;
   text-decoration: none;
   font: bold 13px system-ui;
 }
-#textStart[href]:hover { background: #c6ffed; }
+#textStart[href]:hover { background: #245069; }
 #textStart:disabled { background: #ffffff12; color: #bbceda; cursor: not-allowed; }
 #wishCard { width: min(348px, calc(100vw - 20px)); overscroll-behavior: contain; }
 #tryLine, #feedStatus { font-size: 12px; color: #b7d0de; }
@@ -1041,4 +1043,20 @@ body:has(#wishCard:not([hidden])) #loading { display: none; }
   #wishImage { width: 64px; height: 55px; }
   #wishForm { margin-top: 8px; }
   body:has(#wishCard:not([hidden])):has(#message:not([hidden])) #detail { visibility: hidden; }
+}
+
+/* Keep both instructions visible within the camera toolbar's existing height. */
+nav #wishButton, nav #textStart[href] {
+  padding-block: 3px;
+  line-height: 16px;
+  text-align: center;
+}
+#wishButton::after, #textStart[href]::after {
+  display: block;
+  font: 600 11px/12px system-ui;
+}
+#wishButton::after { content: "No phone needed"; }
+#textStart[href]::after { content: "Opens Messages"; }
+@media (min-width: 561px) and (max-width: 660px) {
+  nav button, nav #textStart { padding-inline: 3px; }
 }
