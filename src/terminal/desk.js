@@ -19,7 +19,8 @@ if (line && isMac) {
   const link = document.createElement('a');
   link.id = 'textStart';
   link.textContent = 'Text START';
-  link.title = 'Open Messages on Mac';
+  link.title = 'Open Messages on Mac, then send START to Santa';
+  link.setAttribute('aria-description', link.title);
   $('textStart').replaceWith(link);
 }
 $('textStart').hidden = !line;
