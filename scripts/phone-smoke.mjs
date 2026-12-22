@@ -151,11 +151,15 @@ dial disc 2 2 1 white wire 2 front 2 0`, trials.at(-1));
     assert.ok(await page.locator('#copyWish').isEnabled());
     assert.equal(await page.locator('#textStart[href], #santaInvite[href], #textWish[href]').count(), 0);
   }
+  await page.goto(home + '?platform=Win32');
+  await page.locator('#wishButton').click();
+  assert.match(await page.innerText('#wishAnswer'), /Ask Santa.*No phone/);
+  assert.ok(await page.locator('#wishText').isVisible());
   await page.unroute('**/src/terminal/main.js*');
   await page.goto(home);
   assert.equal(await page.locator('#textStart').getAttribute('href'), 'sms:+12025550123&body=START');
   await page.locator('#loading').waitFor({ state: 'detached' });
-  for (const width of [320, 390, 521, 1366]) {
+  for (const width of [320, 390, 521, 561, 811, 1366]) {
     await page.setViewportSize({ width, height: 844 });
     const nav = await page.locator('nav').boundingBox();
     assert.ok(nav.x >= 0 && nav.x + nav.width <= width, 'Navigation fits ' + width);
