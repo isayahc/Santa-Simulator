@@ -69,14 +69,14 @@
     <nav>
       <button class="on" id="yard">Terminal</button><button id="shop">Workshop</button
       ><button id="world">Globe</button><button id="santa">Santa</button><button id="labView">R&amp;D Lab</button>
-      <button id="wishButton" aria-expanded="false" aria-controls="wishCard">Try online</button>
+      <button id="wishButton" aria-description="Make a wish in your browser. No phone needed." aria-expanded="false" aria-controls="wishCard">Try online</button>
       <button id="textStart" hidden disabled type="button">Text START · Mac only</button>
     </nav>
     <div id="wishCard" role="region" aria-label="Santa’s wish desk" hidden>
       <div class="wishHeading"><small>✦  SANTA’S WISH DESK</small><button id="wishSanta" hidden>See Santa</button><button id="wishClose" aria-label="Close wishes">✕</button></div>
       <div id="elfAlbum" hidden></div>
       <div id="invitation" hidden></div>
-      <p id="wishAnswer" aria-live="polite">What do you want for Christmas? Try an iPhone, a PS5 or a Lamborghini.</p>
+      <p id="wishAnswer" aria-live="polite">Type a gift below and choose Ask Santa. No phone or START message needed.</p>
       <small id="inference" hidden></small>
       <div id="wishResult" hidden>
         <div class="wishProduct">
@@ -89,6 +89,7 @@
           <p>Checked for connected parts, box overlaps and bench size. Toy scale only.</p>
           <a id="exportPlan">Download blueprint (JSON)</a>
         </details>
+        <p class="wishGuide">Choose Watch R&amp;D to see the parts come together.</p>
         <div class="wishActions">
           <button id="wishLab">Watch R&amp;D</button>
           <button id="wishWatch">Run to my build</button>
@@ -98,15 +99,15 @@
       <form id="wishForm">
         <input id="nickname" aria-label="Nickname (optional)" placeholder="Nickname (optional)" maxlength="24" autocomplete="off" />
         <div class="wishRow">
-          <input id="wishText" aria-label="Christmas wish" placeholder="Try a purple dragon…" maxlength="160" required autocomplete="off" />
+          <input id="wishText" aria-label="Christmas wish" placeholder="Your wish, e.g. a purple dragon" maxlength="160" required autocomplete="off" />
           <button type="submit">Ask Santa</button>
         </div>
       </form>
-      <div id="classics" role="group" aria-label="Classic gifts"><small>Santa’s knockoffs</small></div>
-      <div id="tryLine"><button type="button" id="tryStart">Try START</button> · Browser demo · Use a nickname only</div>
+      <div id="classics" role="group" aria-label="Classic gifts"><small>Or pick a gift to send now</small></div>
+      <div id="tryLine"><button type="button" id="tryStart">Preview START reply</button> · Use a nickname only</div>
       <div id="elfGame" hidden>
-        <small>✦  ELF BADGES · 11 TO COLLECT</small>
-        <p>Text your wish, then SHARE for an invite. Each new friend’s first wish with your code earns a mystery toy and badge. Text UNWRAP to claim.</p>
+        <small>✦  OPTIONAL TEXT GAME · 11 TO COLLECT</small>
+        <p>To earn badges, text your wish, then SHARE for an invite. Each new friend’s first wish with your code earns a mystery toy and badge. Text UNWRAP to claim.</p>
         <a id="textWish">Text my wish</a><button id="copyWish">Copy text</button>
         <div id="manualWish"></div>
       </div>
