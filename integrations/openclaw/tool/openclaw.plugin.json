@@ -1,0 +1,11 @@
+{
+  "id": "polar-freight",
+  "name": "Polar Freight",
+  "contracts": { "tools": ["freight"] },
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": { "folder": { "type": "string" } },
+    "required": ["folder"]
+  }
+}

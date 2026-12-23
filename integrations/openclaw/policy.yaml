@@ -2,7 +2,7 @@ version: 1
 filesystem_policy:
   include_workdir: false
   read_only: [/usr, /etc, /lib, /bin, /opt/freight, /proc, /dev]
-  read_write: [/tmp]
+  read_write: [/requests]
 landlock:
   compatibility: hard_requirement
 process:
